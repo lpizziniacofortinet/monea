@@ -78,20 +78,23 @@ def detect_moving_average_crossover(
     return None
 
 
-def detect_rsi_pattern(
-    data: pd.DataFrame, period: int = 14, overbought: int = 70, oversold: int = 30
-) -> str | None:
-    """Detect oversold/overbought conditions using RSI."""
-    if len(data) < period + 1:
-        return None
-
+def calculate_rsi(data: pd.DataFrame, period: int = 14) -> pd.Series:
+    """Return the RSI series for *data*."""
     delta = data["Close"].diff()
     gain = delta.clip(lower=0)
     loss = -delta.clip(upper=0)
     avg_gain = gain.rolling(window=period, min_periods=period).mean()
     avg_loss = loss.rolling(window=period, min_periods=period).mean()
     rs = avg_gain / avg_loss
-    rsi = 100 - 100 / (1 + rs)
+    return 100 - 100 / (1 + rs)
+
+
+def detect_rsi_pattern(
+    rsi: pd.Series, overbought: int = 70, oversold: int = 30
+) -> str | None:
+    """Detect oversold/overbought conditions using RSI."""
+    if rsi.dropna().empty:
+        return None
     last_rsi = rsi.iloc[-1]
     if pd.isna(last_rsi):
         return None
@@ -122,6 +125,14 @@ def suggest_action(patterns: list[str | None]) -> str:
     return "HOLD"
 
 
+def describe_patterns(patterns: list[str | None]) -> str:
+    """Return a human-readable summary of detected patterns."""
+    found = [p for p in patterns if p]
+    if not found:
+        return "No significant patterns detected."
+    return "Detected patterns: " + ", ".join(found) + "."
+
+
 def analyze(ticker: str) -> None:
     data = download_data(ticker)
     key_points = detect_key_points(data["Close"].values)
@@ -131,30 +142,48 @@ def analyze(ticker: str) -> None:
     if len(key_prices) == 5:
         patterns.append(detect_harmonic_pattern(key_prices))
     patterns.append(detect_moving_average_crossover(data))
-    patterns.append(detect_rsi_pattern(data))
 
+    rsi = calculate_rsi(data)
+    patterns.append(detect_rsi_pattern(rsi))
+
+    summary = describe_patterns(patterns)
     action = suggest_action(patterns)
-    for p in patterns:
-        if p:
-            print(f"Pattern Detected: {p}")
+    print(summary)
     print(f"Suggested Action: {action}")
 
     if plt:
-        plt.figure(figsize=(12, 6))
-        plt.plot(data.index, data["Close"], label="Close Price", color="blue")
+        short, long = 50, 200
+        short_ma = data["Close"].rolling(window=short).mean()
+        long_ma = data["Close"].rolling(window=long).mean()
+
+        fig, (ax_price, ax_rsi) = plt.subplots(2, 1, sharex=True, figsize=(12, 8))
+
+        ax_price.plot(data.index, data["Close"], label="Close Price", color="blue")
+        ax_price.plot(data.index, short_ma, label=f"{short}-day MA", color="green")
+        ax_price.plot(data.index, long_ma, label=f"{long}-day MA", color="orange")
         if key_points:
-            plt.scatter(
+            ax_price.scatter(
                 data.index[key_points],
                 data["Close"].values[key_points],
                 color="red",
                 label="Key Points",
                 zorder=5,
             )
-        plt.title(f"{ticker} Price Analysis")
+        ax_price.set_title(f"{ticker} Price Analysis")
+        ax_price.set_ylabel("Price")
+        ax_price.legend()
+        ax_price.grid()
+
+        ax_rsi.plot(data.index, rsi, label="RSI", color="purple")
+        ax_rsi.axhline(70, color="red", linestyle="--", label="Overbought")
+        ax_rsi.axhline(30, color="green", linestyle="--", label="Oversold")
+        ax_rsi.set_ylabel("RSI")
+        ax_rsi.set_title("Relative Strength Index")
+        ax_rsi.legend()
+        ax_rsi.grid()
+
         plt.xlabel("Date")
-        plt.ylabel("Price")
-        plt.legend()
-        plt.grid()
+        plt.tight_layout()
         plt.savefig(f"{ticker}_analysis.png")
         plt.close()
     else:
