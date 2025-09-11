@@ -48,7 +48,11 @@ def detect_harmonic_pattern(prices: np.ndarray) -> Optional[str]:
     pattern = None
     if 0.618 <= ratios["AB/XA"] <= 0.786 and 0.382 <= ratios["BC/AB"] <= 0.886 and 1.27 <= ratios["CD/BC"] <= 1.618:
         pattern = "Gartley"
-    elif 0.786 <= ratios["AB/XA"] <= 0.786 and 0.382 <= ratios["BC/AB"] <= 0.886 and 1.618 <= ratios["CD/BC"] <= 2.618:
+    elif (
+        0.786 <= ratios["AB/XA"] <= 0.886  # Butterfly: AB retraces 78.6%-88.6% of XA (harmonic spec)
+        and 0.382 <= ratios["BC/AB"] <= 0.886
+        and 1.618 <= ratios["CD/BC"] <= 2.618
+    ):
         pattern = "Butterfly"
     elif 0.382 <= ratios["AB/XA"] <= 0.5 and 0.382 <= ratios["BC/AB"] <= 0.886 and 1.618 <= ratios["CD/BC"] <= 2.618:
         pattern = "Bat"
