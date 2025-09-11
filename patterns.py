@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 from scipy.signal import find_peaks
+from typing import List, Optional
 
 
 # ---------------------------------------------------------------------------
@@ -22,14 +23,14 @@ def download_data(ticker: str, period: str = "1y") -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 # Pattern detection helpers
 # ---------------------------------------------------------------------------
-def detect_key_points(prices: np.ndarray) -> list:
+def detect_key_points(prices: np.ndarray) -> List[int]:
     """Return indices of local maxima and minima in *prices*."""
     peaks, _ = find_peaks(prices, distance=10)
     troughs, _ = find_peaks(-prices, distance=10)
     return sorted(np.concatenate([peaks, troughs]))
 
 
-def detect_harmonic_pattern(prices: np.ndarray) -> str | None:
+def detect_harmonic_pattern(prices: np.ndarray) -> Optional[str]:
     """Detect simple harmonic patterns using Fibonacci ratios."""
     if len(prices) < 5:
         return None
@@ -62,7 +63,7 @@ def detect_harmonic_pattern(prices: np.ndarray) -> str | None:
 
 def detect_moving_average_crossover(
     data: pd.DataFrame, short: int = 50, long: int = 200
-) -> str | None:
+) -> Optional[str]:
     """Detect bullish or bearish moving-average crossover patterns."""
     if len(data) < long + 2:
         return None
@@ -91,7 +92,7 @@ def calculate_rsi(data: pd.DataFrame, period: int = 14) -> pd.Series:
 
 def detect_rsi_pattern(
     rsi: pd.Series, overbought: int = 70, oversold: int = 30
-) -> str | None:
+) -> Optional[str]:
     """Detect oversold/overbought conditions using RSI."""
     if rsi.dropna().empty:
         return None
@@ -108,8 +109,8 @@ def detect_rsi_pattern(
 # ---------------------------------------------------------------------------
 # Decision logic
 # ---------------------------------------------------------------------------
-def suggest_action(patterns: list[str | None]) -> str:
-    actions: list[str] = []
+def suggest_action(patterns: List[Optional[str]]) -> str:
+    actions: List[str] = []
     for pattern in patterns:
         if pattern:
             if pattern.startswith("Bullish"):
@@ -125,7 +126,7 @@ def suggest_action(patterns: list[str | None]) -> str:
     return "HOLD"
 
 
-def describe_patterns(patterns: list[str | None]) -> str:
+def describe_patterns(patterns: List[Optional[str]]) -> str:
     """Return a human-readable summary of detected patterns."""
     found = [p for p in patterns if p]
     if not found:
@@ -138,7 +139,7 @@ def analyze(ticker: str) -> None:
     key_points = detect_key_points(data["Close"].values)
     key_prices = data["Close"].values[key_points[-5:]] if len(key_points) >= 5 else []
 
-    patterns: list[str | None] = []
+    patterns: List[Optional[str]] = []
     if len(key_prices) == 5:
         patterns.append(detect_harmonic_pattern(key_prices))
     patterns.append(detect_moving_average_crossover(data))

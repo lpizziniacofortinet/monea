@@ -1,0 +1,6 @@
+numpy
+pandas
+scipy
+yfinance<0.2.31
+multitasking<0.0.11
+matplotlib
