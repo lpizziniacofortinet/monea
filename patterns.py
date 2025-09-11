@@ -56,18 +56,24 @@ def detect_harmonic_pattern(prices):
         "CD/BC": abs(CD / BC)
     }
 
+    pattern_name = None
+
     # Check for Gartley pattern
     if 0.618 <= ratios["AB/XA"] <= 0.786 and 0.382 <= ratios["BC/AB"] <= 0.886 and 1.27 <= ratios["CD/BC"] <= 1.618:
-        return "Bullish Gartley"
+        pattern_name = "Gartley"
     # Check for Butterfly pattern
     elif 0.786 <= ratios["AB/XA"] <= 0.786 and 0.382 <= ratios["BC/AB"] <= 0.886 and 1.618 <= ratios["CD/BC"] <= 2.618:
-        return "Bullish Butterfly"
+        pattern_name = "Butterfly"
     # Check for Bat pattern
     elif 0.382 <= ratios["AB/XA"] <= 0.5 and 0.382 <= ratios["BC/AB"] <= 0.886 and 1.618 <= ratios["CD/BC"] <= 2.618:
-        return "Bullish Bat"
+        pattern_name = "Bat"
     # Check for Crab pattern
     elif 0.382 <= ratios["AB/XA"] <= 0.618 and 0.382 <= ratios["BC/AB"] <= 0.886 and 2.618 <= ratios["CD/BC"] <= 3.618:
-        return "Bullish Crab"
+        pattern_name = "Crab"
+
+    if pattern_name:
+        orientation = "Bullish" if prices[-1] < prices[0] else "Bearish"
+        return f"{orientation} {pattern_name}"
 
     return None
 
