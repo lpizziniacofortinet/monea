@@ -16,7 +16,8 @@ from typing import List, Optional
 # ---------------------------------------------------------------------------
 def download_data(ticker: str, period: str = "1y") -> pd.DataFrame:
     """Download historical price data for *ticker* over *period*."""
-    data = yf.download(ticker, period=period)
+    # Fix: Explicitly set auto_adjust to avoid FutureWarning
+    data = yf.download(ticker, period=period, auto_adjust=True)
     return data.dropna()
 
 
@@ -48,10 +49,15 @@ def detect_harmonic_pattern(prices: np.ndarray) -> Optional[str]:
     AB = prices[2] - prices[1]
     BC = prices[3] - prices[2]
     CD = prices[4] - prices[3]
+
+    # Add safety check for division by zero
+    if XA == 0 or AB == 0 or BC == 0:
+        return None
+
     ratios = {
         "AB/XA": abs(AB / XA),
         "BC/AB": abs(BC / AB),
-        "CD/BC": abs(CD / BC),
+        "CD/BC": abs(CD / BC) if BC != 0 else 0,
     }
 
     pattern = None
@@ -83,11 +89,22 @@ def detect_moving_average_crossover(
 
     short_ma = data["Close"].rolling(window=short).mean()
     long_ma = data["Close"].rolling(window=long).mean()
-    if short_ma.isna().iloc[-1] or long_ma.isna().iloc[-1]:
+
+    # Fix: Use .values to get numpy array and avoid Series boolean issues
+    short_ma_values = short_ma.values
+    long_ma_values = long_ma.values
+
+    # Check for NaN values using numpy
+    if np.isnan(short_ma_values[-1]) or np.isnan(long_ma_values[-1]):
         return None
-    if short_ma.iloc[-1] > long_ma.iloc[-1] and short_ma.iloc[-2] <= long_ma.iloc[-2]:
+
+    # Additional safety check for previous values
+    if np.isnan(short_ma_values[-2]) or np.isnan(long_ma_values[-2]):
+        return None
+
+    if short_ma_values[-1] > long_ma_values[-1] and short_ma_values[-2] <= long_ma_values[-2]:
         return "Bullish MA Crossover"
-    if short_ma.iloc[-1] < long_ma.iloc[-1] and short_ma.iloc[-2] >= long_ma.iloc[-2]:
+    if short_ma_values[-1] < long_ma_values[-1] and short_ma_values[-2] >= long_ma_values[-2]:
         return "Bearish MA Crossover"
     return None
 
@@ -99,7 +116,9 @@ def calculate_rsi(data: pd.DataFrame, period: int = 14) -> pd.Series:
     loss = -delta.clip(upper=0)
     avg_gain = gain.rolling(window=period, min_periods=period).mean()
     avg_loss = loss.rolling(window=period, min_periods=period).mean()
-    rs = avg_gain / avg_loss
+
+    # Add safety check for division by zero
+    rs = avg_gain / avg_loss.replace(0, np.nan)
     return 100 - 100 / (1 + rs)
 
 
@@ -109,8 +128,12 @@ def detect_rsi_pattern(
     """Detect oversold/overbought conditions using RSI."""
     if rsi.dropna().empty:
         return None
-    last_rsi = rsi.iloc[-1]
-    if pd.isna(last_rsi):
+
+    # Fix: Convert to numpy array to avoid Series boolean issues
+    rsi_values = rsi.values
+    last_rsi = rsi_values[-1]
+
+    if np.isnan(last_rsi):
         return None
     if last_rsi > overbought:
         return "Bearish RSI"
