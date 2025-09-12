@@ -24,7 +24,16 @@ def download_data(ticker: str, period: str = "1y") -> pd.DataFrame:
 # Pattern detection helpers
 # ---------------------------------------------------------------------------
 def detect_key_points(prices: np.ndarray) -> List[int]:
-    """Return indices of local maxima and minima in *prices*."""
+    """Return indices of local maxima and minima in *prices*.
+
+    ``scipy.signal.find_peaks`` expects a 1-D array, but callers may
+    accidentally supply a 2-D column vector (for example ``pandas`` can
+    sometimes return shape ``(n, 1)`` arrays).  ``ravel`` collapses any
+    such array into a flat 1-D view so ``find_peaks`` always receives the
+    correct input shape.
+    """
+
+    prices = np.ravel(prices)
     peaks, _ = find_peaks(prices, distance=10)
     troughs, _ = find_peaks(-prices, distance=10)
     return sorted(np.concatenate([peaks, troughs]))
