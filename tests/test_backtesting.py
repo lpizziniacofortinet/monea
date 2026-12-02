@@ -325,3 +325,38 @@ def test_confluence_captures_a_known_edge(drift, side):
     assert r.metrics["trades"] >= 10
     assert sum(t.direction == side for t in r.trades) / len(r.trades) > 0.9
     assert r.metrics["profit_factor"] > 2 and r.metrics["total_return"] > 0.1
+
+
+def test_exposure_counts_exit_bar():
+    df = bars([FLAT, FLAT, FLAT, [100, 111, 99, 105], FLAT, FLAT])
+    res = run_backtest(df, Scripted({2: Order("long", 95, 110)}), FREE)
+    (t,) = res.trades
+    assert t.bars_held == 1 and t.exit_reason == "target"  # entered and exited on bar 3
+    assert res.metrics["exposure"] == pytest.approx(1 / 6)
+    res = run_backtest(df, Scripted({1: Order("long")}), BacktestConfig(**{**FREE.__dict__, "max_holding_bars": 2}))
+    assert res.metrics["exposure"] == pytest.approx(res.trades[0].bars_held / 6)
+
+
+def test_confluence_strategy_applies_high_volatility_penalty():
+    from monea.backtesting.strategies import BarSignal
+
+    class Fixed:
+        config = MoneaConfig()
+
+        def __init__(self, sig):
+            self.sig = sig
+
+        def prepare(self, df):
+            pass
+
+        def at(self, i):
+            return self.sig
+
+    base = dict(direction="bullish", score=40.0, coverage=1.0, supporting=4, stop=95.0, target=110.0,
+                reward_risk=2.0)
+    calm = ConfluenceStrategy(Fixed(BarSignal(**base)), min_score=35)
+    wild = ConfluenceStrategy(Fixed(BarSignal(**base, high_volatility=True)), min_score=35)
+    assert calm.signal(100) is not None
+    assert wild.signal(100) is None  # 40 < 35 + 10 penalty
+    hot = ConfluenceStrategy(Fixed(BarSignal(**{**base, "score": 46.0}, high_volatility=True)), min_score=35)
+    assert hot.signal(100) is not None

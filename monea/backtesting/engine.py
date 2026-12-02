@@ -180,6 +180,7 @@ def run_backtest(
         pos = None
 
     for i in range(start, end):
+        held = pos is not None  # open at any point during this bar (incl. its exit bar)
         # 1. orders decided at the previous close execute at this open
         if pending_exit and pos is not None:
             close_pos(i, o[i], "signal_exit")
@@ -199,6 +200,7 @@ def run_backtest(
                     realised -= fee
                     pos = Trade(order.direction, sig_bar, i, idx[i], fill, qty, order.stop, order.target,
                                 order.tag, order.score, realised + fee, commission=fee)
+                    held = True
                     log.debug("entry", extra={"ctx": {"bar": i, "dir": order.direction, "price": fill}})
         pending = None
 
@@ -240,8 +242,9 @@ def run_backtest(
         if sig is not None and (pos is None or pending_exit):
             pending = (sig, i)
 
-        if pos is not None:
+        if held:
             in_market += 1
+        if pos is not None:
             equity[i - start] = realised + pos.sign * pos.qty * (c[i] - pos.entry_price)
         else:
             equity[i - start] = realised

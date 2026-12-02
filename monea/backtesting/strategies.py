@@ -34,6 +34,7 @@ class BarSignal:
     stop: float | None
     target: float | None
     reward_risk: float | None
+    high_volatility: bool = False
 
 
 class ConfluenceSignals:
@@ -66,7 +67,8 @@ class ConfluenceSignals:
             s = a.signal
             r = a.risk
             out = BarSignal(s.direction, s.score, s.coverage, len(s.supporting),
-                            r.stop if r else None, r.target if r else None, r.reward_risk if r else None)
+                            r.stop if r else None, r.target if r else None, r.reward_risk if r else None,
+                            a.regime.volatility == "high")
         self._cache[i] = out
         return out
 
@@ -94,7 +96,9 @@ class ConfluenceStrategy:
         cfg = self.signals.config.scoring
         if b is None or b.direction == "neutral" or b.stop is None:
             return None
-        if abs(b.score) < self.min_score or b.coverage < cfg.min_coverage:
+        # Same high-volatility penalty the analysis applies to its actionable threshold.
+        threshold = self.min_score + (cfg.high_vol_penalty if b.high_volatility else 0.0)
+        if abs(b.score) < threshold or b.coverage < cfg.min_coverage:
             return None
         if b.supporting < cfg.min_supporting or (b.reward_risk or 0) < self.min_rr:
             return None
