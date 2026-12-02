@@ -77,7 +77,8 @@ def _trend_from_labels(labelled: list[LabelledSwing]) -> tuple[Trend, str]:
     return "neutral", f"mixed swing sequence (last high {hi}, last low {lo})"
 
 
-def analyze_structure(df: pd.DataFrame, swing_result: SwingResult) -> MarketStructure:
+def detect_structure_events(df: pd.DataFrame, swing_result: SwingResult) -> list[StructureEvent]:
+    """Walk the bars once and record every BOS/CHoCH, using only swings confirmed so far."""
     close = df["Close"].to_numpy(dtype=float)
     swings = swing_result.swings
     events: list[StructureEvent] = []
@@ -103,13 +104,20 @@ def analyze_structure(df: pd.DataFrame, swing_result: SwingResult) -> MarketStru
             events.append(StructureEvent(i, df.index[i], kind, "bearish", last_low.price, last_low))
             broken.add(last_low.index)
             state = "bearish"
+    return events
 
+
+def structure_snapshot(swings: list[Swing], events: list[StructureEvent]) -> MarketStructure:
+    """Combine labelled swings and the events seen so far into a structure reading."""
+    state: Trend = events[-1].direction if events else "neutral"
     labelled = label_swings(swings)
     seq_trend, why = _trend_from_labels(labelled)
     reasons = [f"Swing sequence: {why}"]
     if events:
         e = events[-1]
-        reasons.append(f"Last structural event: {e.direction} {e.kind} at {e.level:.2f} ({e.timestamp:%Y-%m-%d})")
+        reasons.append(
+            f"Last structural event: {e.direction} {e.kind} at {e.level:.2f} ({e.timestamp:%Y-%m-%d})"
+        )
     # Combine: agreement -> that trend; disagreement -> the most recent break wins.
     if seq_trend == state or state == "neutral":
         trend = seq_trend
@@ -118,4 +126,9 @@ def analyze_structure(df: pd.DataFrame, swing_result: SwingResult) -> MarketStru
     else:
         trend = state
         reasons.append("Swing sequence and latest break disagree; latest break takes precedence")
-    return MarketStructure(labelled, events, trend, reasons)
+    return MarketStructure(labelled, list(events), trend, reasons)
+
+
+def analyze_structure(df: pd.DataFrame, swing_result: SwingResult) -> MarketStructure:
+    """Structure as of the last bar of ``df``."""
+    return structure_snapshot(swing_result.swings, detect_structure_events(df, swing_result))

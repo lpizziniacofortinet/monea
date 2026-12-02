@@ -45,3 +45,26 @@ stop_atr_buffer = 0.5
 fallback_target_atr = 3.0
 min_reward_risk = 1.5
 level_tolerance_atr = 0.5
+level_lookback_bars = 250   # only swings this recent form support/resistance
+
+[backtest]
+initial_capital = 100000.0
+commission_bps = 5.0        # per side, on notional
+slippage_bps = 5.0          # adverse, on every fill
+sizing = "risk"             # "risk" (risk_per_trade of equity to the stop) or "fixed_fraction"
+risk_per_trade = 0.01
+fraction = 1.0
+max_leverage = 1.0
+allow_short = true
+max_holding_bars = 40       # 0 disables the time exit
+exit_on_opposite = true
+objective = "sharpe"        # metric optimised in-sample
+min_trades = 5              # fewer trades -> objective undefined
+min_train_objective = 0.0   # walk-forward folds sit out below this in-sample score
+train_fraction = 0.6        # split mode: train / validation / (rest = test)
+validation_fraction = 0.2
+wf_train_bars = 500
+wf_test_bars = 125
+mc_runs = 1000
+seed = 7
+risk_free_rate = 0.0        # annual

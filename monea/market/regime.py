@@ -42,16 +42,34 @@ class Regime:
         return f"{self.trend.replace('_', ' ')}, {self.volatility} volatility"
 
 
-def classify_regime(df: pd.DataFrame, cfg: RegimeConfig | None = None, at: int = -1) -> Regime:
-    cfg = cfg or RegimeConfig()
-    close = df["Close"]
-    reasons: list[str] = []
-    dmi = adx_fn(df, cfg.adx_period)
-    trend_ema = ema(close, cfg.trend_ema)
-    atr_ = atr_fn(df, cfg.adx_period)
-    atr_pct = atr_ / close
+@dataclass
+class RegimeInputs:
+    """Causal indicator series the classifier reads; computed once per frame."""
 
-    i = at if at >= 0 else len(df) + at
+    close: pd.Series
+    dmi: pd.DataFrame
+    trend_ema: pd.Series
+    atr: pd.Series
+    atr_pct: pd.Series
+
+
+def regime_inputs(df: pd.DataFrame, cfg: RegimeConfig) -> RegimeInputs:
+    atr_ = atr_fn(df, cfg.adx_period)
+    return RegimeInputs(
+        df["Close"], adx_fn(df, cfg.adx_period), ema(df["Close"], cfg.trend_ema), atr_, atr_ / df["Close"]
+    )
+
+
+def classify_regime(df: pd.DataFrame, cfg: RegimeConfig | None = None, at: int = -1) -> Regime:
+    """Classify the regime at bar ``at`` (default: the last bar)."""
+    cfg = cfg or RegimeConfig()
+    return classify_regime_at(regime_inputs(df, cfg), cfg, at)
+
+
+def classify_regime_at(inp: RegimeInputs, cfg: RegimeConfig, at: int) -> Regime:
+    close, dmi, trend_ema, atr_, atr_pct = inp.close, inp.dmi, inp.trend_ema, inp.atr, inp.atr_pct
+    reasons: list[str] = []
+    i = at if at >= 0 else len(close) + at
     adx_v = float(dmi["adx"].iloc[i])
     pdi, mdi = float(dmi["plus_di"].iloc[i]), float(dmi["minus_di"].iloc[i])
     e_now = float(trend_ema.iloc[i])

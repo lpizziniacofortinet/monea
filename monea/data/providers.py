@@ -9,15 +9,15 @@ Price adjustment convention: all OHLC prices are split- and dividend-adjusted
 
 from __future__ import annotations
 
+import logging
 from typing import Protocol
 
 import pandas as pd
 
 from monea.data.validation import ValidationReport, resample_ohlcv, validate_ohlcv
+from monea.exceptions import DataProviderError  # noqa: E402  (re-exported)
 
-
-class DataProviderError(RuntimeError):
-    """Raised when a provider cannot deliver data."""
+log = logging.getLogger(__name__)
 
 
 class DataProvider(Protocol):
@@ -71,8 +71,11 @@ def load_ohlcv(
         raise ValueError(f"Unsupported interval {interval!r}; use one of {list(SUPPORTED_INTERVALS)}")
     native, rule = SUPPORTED_INTERVALS[interval]
     provider = provider or YFinanceProvider()
+    log.info("fetching data", extra={"ctx": {"ticker": ticker, "period": period, "interval": interval}})
     raw = provider.fetch(ticker, period, native)
     df, report = validate_ohlcv(raw, ticker=ticker)
+    for issue in report.issues:
+        log.warning("data repaired", extra={"ctx": {"ticker": ticker, "issue": issue}})
     if rule:
         df = resample_ohlcv(df, rule)
         report.add(f"Resampled {native} bars to {interval}")

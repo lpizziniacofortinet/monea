@@ -1,12 +1,17 @@
 """Analysis pipeline: OHLCV frame in, explainable :class:`Analysis` out.
 
-Every computation uses only bars up to and including the last row of ``df``,
-so calling :func:`analyze` on ``df.iloc[:k]`` reproduces exactly what would
-have been reported at bar ``k - 1``.
+Two entry points:
+
+* :func:`analyze` - the report as of the last bar of ``df``.
+* :func:`build_context` + :func:`analyze_at` - compute every causal series once,
+  then read the report as it would have stood at any bar ``i``. The backtester
+  uses this; ``analyze_at(build_context(df), i)`` is verified by the test suite
+  to equal ``analyze(df.iloc[:i + 1])``.
 """
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -16,19 +21,27 @@ from monea.analysis.confluence import Evidence, Signal, score_evidence
 from monea.analysis.risk import RiskPlan, build_risk_plan
 from monea.config import MoneaConfig
 from monea.data.validation import ValidationReport
-from monea.indicators import adx, atr, bollinger_bands, ema, macd, obv, relative_volume, rsi
+from monea.exceptions import InsufficientDataError
+from monea.indicators import adx, atr, bollinger_bands, ema, macd, obv, relative_volume, rsi, sma
 from monea.market import (
     Level,
     MarketStructure,
     Regime,
-    analyze_structure,
-    classify_regime,
+    RegimeInputs,
+    StructureEvent,
+    classify_regime_at,
+    detect_structure_events,
     find_levels,
     nearest_levels,
+    regime_inputs,
+    structure_snapshot,
 )
 from monea.patterns import HarmonicPattern, SwingResult, detect_swings, find_harmonic_patterns
 
+log = logging.getLogger(__name__)
+
 MIN_BARS = 60
+MA_CROSS_LOOKBACK = 10
 
 
 @dataclass
@@ -52,8 +65,64 @@ class Analysis:
     warnings: list[str] = field(default_factory=list)
 
 
-def _last(s: pd.Series) -> float:
-    return float(s.iloc[-1]) if len(s) else float("nan")
+@dataclass
+class AnalysisContext:
+    """Causal series computed once for a frame; read at any bar with :func:`analyze_at`."""
+
+    df: pd.DataFrame
+    cfg: MoneaConfig
+    series: pd.DataFrame  # indicator values per bar
+    swings: SwingResult
+    events: list[StructureEvent]
+    regime: RegimeInputs
+
+
+def build_context(df: pd.DataFrame, config: MoneaConfig | None = None) -> AnalysisContext:
+    cfg = config or MoneaConfig()
+    close = df["Close"]
+    m = macd(close)
+    bb = bollinger_bands(close)
+    dmi = adx(df, cfg.regime.adx_period)
+    obv_s = obv(df)
+    sma50, sma200 = sma(close, 50), sma(close, 200)
+    above = (sma50 > sma200).astype(float).where(sma50.notna() & sma200.notna())
+    series = pd.DataFrame(
+        {
+            "close": close,
+            "ema20": ema(close, 20),
+            "ema50": ema(close, 50),
+            "ema200": ema(close, 200),
+            "rsi": rsi(close),
+            "macd": m["macd"],
+            "macd_signal": m["signal"],
+            "macd_hist": m["histogram"],
+            "atr": atr(df, cfg.risk.atr_period),
+            "adx": dmi["adx"],
+            "plus_di": dmi["plus_di"],
+            "minus_di": dmi["minus_di"],
+            "bb_upper": bb["upper"],
+            "bb_lower": bb["lower"],
+            "bb_percent_b": bb["percent_b"],
+            "obv": obv_s,
+            "obv_change_20": obv_s - obv_s.shift(20),
+            "rvol": relative_volume(df["Volume"]),
+            "sma_cross": above.diff(),  # +1 golden cross, -1 death cross on that bar
+        },
+        index=df.index,
+    )
+    swings = detect_swings(df, cfg.swing)
+    return AnalysisContext(
+        df, cfg, series, swings, detect_structure_events(df, swings), regime_inputs(df, cfg.regime)
+    )
+
+
+def _bars_since_cross(cross: pd.Series, i: int, lookback: int) -> tuple[int, int] | None:
+    window = cross.iloc[max(0, i - lookback + 1) : i + 1].to_numpy()
+    hits = np.flatnonzero(np.nan_to_num(window) != 0)
+    if not len(hits):
+        return None
+    j = hits[-1]
+    return int(np.sign(window[j])), len(window) - 1 - j
 
 
 def _collect_evidence(
@@ -83,6 +152,12 @@ def _collect_evidence(
         strength = float(np.clip((ind["adx"] - 15) / 25, 0, 1))
         ev.append(Evidence("trend", "DMI", d, strength,
                            f"+DI {ind['plus_di']:.1f} vs -DI {ind['minus_di']:.1f}, ADX {ind['adx']:.1f}"))
+
+    cross = ind.get("sma_cross_recent")
+    if cross is not None:
+        d, ago = cross
+        ev.append(Evidence("trend", "SMA50/200 crossover", d, 0.7,
+                           f"{'golden' if d > 0 else 'death'} cross {ago} bars ago"))
 
     # --- structure ----------------------------------------------------------
     if structure.swings:
@@ -149,66 +224,61 @@ def analyze(
     ticker: str = "",
     data_report: ValidationReport | None = None,
 ) -> Analysis:
-    cfg = config or MoneaConfig()
+    """Analyse ``df`` as of its last bar."""
     if len(df) < MIN_BARS:
-        raise ValueError(f"Need at least {MIN_BARS} bars, got {len(df)}")
-    warnings: list[str] = []
-    close = df["Close"]
-    last_bar = len(df) - 1
+        raise InsufficientDataError(f"Need at least {MIN_BARS} bars, got {len(df)}")
+    ctx = build_context(df, config)
+    return analyze_at(ctx, len(df) - 1, ticker=ticker, data_report=data_report)
 
-    atr_s = atr(df, cfg.risk.atr_period)
-    dmi = adx(df, cfg.regime.adx_period)
-    m = macd(close)
-    bb = bollinger_bands(close)
-    obv_s = obv(df)
-    ind = {
-        "close": _last(close),
-        "ema20": _last(ema(close, 20)),
-        "ema50": _last(ema(close, 50)),
-        "ema200": _last(ema(close, 200)),
-        "rsi": _last(rsi(close)),
-        "macd": _last(m["macd"]),
-        "macd_signal": _last(m["signal"]),
-        "macd_hist": _last(m["histogram"]),
-        "atr": _last(atr_s),
-        "adx": _last(dmi["adx"]),
-        "plus_di": _last(dmi["plus_di"]),
-        "minus_di": _last(dmi["minus_di"]),
-        "bb_upper": _last(bb["upper"]),
-        "bb_lower": _last(bb["lower"]),
-        "bb_percent_b": _last(bb["percent_b"]),
-        "obv_change_20": float(obv_s.iloc[-1] - obv_s.iloc[-21]) if len(df) > 21 else float("nan"),
-        "rvol": _last(relative_volume(df["Volume"])),
-    }
+
+def analyze_at(
+    ctx: AnalysisContext,
+    i: int,
+    ticker: str = "",
+    data_report: ValidationReport | None = None,
+) -> Analysis:
+    """The analysis exactly as it would have been produced at the close of bar ``i``."""
+    cfg = ctx.cfg
+    if i < 0:
+        i += len(ctx.df)
+    if i + 1 < MIN_BARS:
+        raise InsufficientDataError(f"Need at least {MIN_BARS} bars, got {i + 1}")
+    view = ctx.df.iloc[: i + 1]
+    warnings: list[str] = []
+    row = ctx.series.iloc[i]
+    ind = {k: float(row[k]) for k in ctx.series.columns if k not in ("obv", "sma_cross")}
+    if i < 20:
+        ind["obv_change_20"] = float("nan")
+    ind["sma_cross_recent"] = _bars_since_cross(ctx.series["sma_cross"], i, MA_CROSS_LOOKBACK)
     if np.isnan(ind["ema200"]):
         warnings.append("Fewer than 200 bars: long-term trend evidence is limited")
 
-    swings = detect_swings(df, cfg.swing)
+    swings = ctx.swings.at(i)
     if len(swings.swings) < 5:
         warnings.append(f"Only {len(swings.swings)} confirmed swings: structure/pattern evidence is thin")
-    structure = analyze_structure(df, swings)
-    regime = classify_regime(df, cfg.regime)
+    structure = structure_snapshot(swings.swings, [e for e in ctx.events if e.bar <= i])
+    regime = classify_regime_at(ctx.regime, cfg.regime, i)
 
     cur_atr = ind["atr"]
     tol = cfg.risk.level_tolerance_atr * cur_atr if cur_atr > 0 else 0.0
-    levels = find_levels(swings.swings, ind["close"], tol)
+    recent = [s for s in swings.swings if i - s.index <= cfg.risk.level_lookback_bars]
+    levels = find_levels(recent, ind["close"], tol)
     support, resistance = nearest_levels(levels, ind["close"])
 
-    all_patterns = find_harmonic_patterns(swings, last_bar, cfg.harmonic)
     relevant = []
-    for p in all_patterns:
+    for p in find_harmonic_patterns(swings, i, cfg.harmonic):
         if p.status == "completed":
-            if last_bar - p.known_at > cfg.harmonic.recent_bars:
+            if i - p.known_at > cfg.harmonic.recent_bars:
                 continue
             # Discard if price has since moved through the invalidation level.
-            post = df.iloc[p.points["D"].index :]
+            post = view.iloc[p.points["D"].index :]
             broken = (post["Low"].min() < p.invalidation) if p.direction == "bullish" else (
                 post["High"].max() > p.invalidation)
             if broken:
                 continue
         relevant.append(p)
 
-    evidence = _collect_evidence(df, ind, regime, structure, relevant)
+    evidence = _collect_evidence(view, ind, regime, structure, relevant)
 
     def plan(direction: str) -> RiskPlan | None:
         pats = [p for p in relevant if p.direction == direction and p.status != "potential"]
@@ -220,11 +290,12 @@ def analyze(
         evidence, cfg.scoring, regime.volatility == "high", plans, cfg.risk.min_reward_risk
     )
     risk = plans.get(signal.direction) if signal.direction != "neutral" else None
+    ind.pop("sma_cross_recent")
 
     return Analysis(
         ticker=ticker,
         interval=cfg.data.interval,
-        as_of=df.index[-1],
+        as_of=view.index[-1],
         close=ind["close"],
         atr=cur_atr,
         indicators=ind,
