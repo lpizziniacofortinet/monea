@@ -33,6 +33,8 @@ def to_dict(a: Analysis) -> dict[str, Any]:
             "coverage": _clean(s.coverage),
             "actionable": s.actionable,
             "verdict": s.verdict,
+            "bullish_score": _clean(s.bullish_score),
+            "bearish_score": _clean(s.bearish_score),
             "category_scores": {k: _clean(v) for k, v in s.category_scores.items()},
             "supporting": [vars(e) for e in s.supporting],
             "conflicting": [vars(e) for e in s.conflicting],
@@ -93,6 +95,22 @@ def to_dict(a: Analysis) -> dict[str, Any]:
     }
 
 
+def _rsi_zone(r: float) -> str:
+    if math.isnan(r):
+        return "n/a"
+    return "overbought" if r >= 70 else "oversold" if r <= 30 else "neutral"
+
+
+def _rvol_zone(v: float) -> str:
+    if math.isnan(v):
+        return "n/a"
+    return "heavy" if v >= 1.5 else "light" if v <= 0.6 else "normal"
+
+
+def _pctile(p: float) -> str:
+    return "n/a" if math.isnan(p) else f"{p:.0f}th"
+
+
 def to_text(a: Analysis) -> str:
     s = a.signal
     ind = a.indicators
@@ -102,6 +120,7 @@ def to_text(a: Analysis) -> str:
         "",
         f"## Verdict: {s.verdict}",
         f"Score {s.score:+.1f} / 100 (heuristic, not a probability) | coverage {s.coverage:.0%}",
+        f"Confluence: bullish {s.bullish_score:.1f} vs bearish {s.bearish_score:.1f}",
     ]
     lines += [f"- {r}" for r in s.reasons]
     lines += ["", f"## Regime: {a.regime.label}"] + [f"- {r}" for r in a.regime.reasons]
@@ -135,9 +154,15 @@ def to_text(a: Analysis) -> str:
     else:
         lines.append("- No structural risk plan for the current lean")
     lines += ["", "## Indicators",
-              f"RSI {ind['rsi']:.1f} | MACD hist {ind['macd_hist']:+.3f} | ADX {ind['adx']:.1f} | "
-              f"EMA20/50/200 {ind['ema20']:.2f}/{ind['ema50']:.2f}/{ind['ema200']:.2f} | "
-              f"RVOL {ind['rvol']:.2f}"]
+              f"- Trend: EMA20/50/200 {ind['ema20']:.2f} / {ind['ema50']:.2f} / {ind['ema200']:.2f}; "
+              f"ADX {ind['adx']:.1f} (+DI {ind['plus_di']:.1f}, -DI {ind['minus_di']:.1f})",
+              f"- Momentum: RSI {ind['rsi']:.1f} ({_rsi_zone(ind['rsi'])}); MACD {ind['macd']:.3f}, "
+              f"signal {ind['macd_signal']:.3f}, histogram {ind['macd_hist']:+.3f}",
+              f"- Volatility: ATR {a.atr:.2f} ({a.atr / a.close:.2%} of price, "
+              f"{_pctile(a.regime.atr_percentile)} percentile); Bollinger {ind['bb_lower']:.2f}-"
+              f"{ind['bb_upper']:.2f}, %B {ind['bb_percent_b']:.2f}",
+              f"- Volume: relative volume {ind['rvol']:.2f}x ({_rvol_zone(ind['rvol'])}); "
+              f"OBV {'rising' if ind['obv_change_20'] > 0 else 'falling'} over 20 bars"]
     if a.warnings or (a.data_report and a.data_report.issues):
         lines += ["", "## Warnings"]
         lines += [f"- {w}" for w in a.warnings]

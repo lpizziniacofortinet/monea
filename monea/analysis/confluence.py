@@ -47,6 +47,8 @@ class Signal:
     neutral: list[Evidence]
     category_scores: dict[str, float]
     reasons: list[str] = field(default_factory=list)
+    bullish_score: float = 0.0  # weighted bullish evidence (0..100)
+    bearish_score: float = 0.0  # weighted bearish evidence (0..100); score = bullish - bearish
 
 
 def score_evidence(
@@ -68,6 +70,16 @@ def score_evidence(
     }
     used_w = sum(weights[c] for c in cat_scores)
     score = 100 * sum(weights[c] * s for c, s in cat_scores.items()) / used_w if used_w else 0.0
+
+    def side(sign_: int) -> float:
+        if not used_w:
+            return 0.0
+        total = 0.0
+        for c, evs in by_cat.items():
+            total += weights[c] * float(np.mean([max(sign_ * e.direction * e.strength, 0) for e in evs]))
+        return 100 * total / used_w
+
+    bull, bear = side(1), side(-1)
 
     core = {c: w for c, w in weights.items() if c not in OPPORTUNISTIC}
     core_total = sum(core.values())
@@ -107,5 +119,5 @@ def score_evidence(
         reasons.append("Not actionable: " + "; ".join(blockers))
     return Signal(
         direction, score, coverage, actionable, verdict, supporting, conflicting, neutral,
-        cat_scores, reasons,
+        cat_scores, reasons, bull, bear,
     )

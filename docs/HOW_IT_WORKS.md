@@ -22,7 +22,9 @@ the engine itself from synthetic data (`python docs/scripts/make_figures.py`).
 10. [The decision gate: when Monea says "no"](#10-the-decision-gate-when-monea-says-no)
 11. [Reading the report and the chart](#11-reading-the-report-and-the-chart)
 12. [Why there is no look-ahead](#12-why-there-is-no-look-ahead)
-13. [Glossary](#13-glossary)
+13. [Backtesting and statistical validation](#13-backtesting-and-statistical-validation)
+14. [Logging and errors](#14-logging-and-errors)
+15. [Glossary](#15-glossary)
 
 ---
 
@@ -165,7 +167,8 @@ Only swings confirmed **before** the breaking bar are used. Structure never
 
 ## 6. Support and resistance
 
-Confirmed swing prices within `0.5 × ATR` of each other are merged into one
+Confirmed swing prices from the last 250 bars (`[risk] level_lookback_bars`)
+that lie within `0.5 × ATR` of each other are merged into one
 level. A level's strength is its number of **touches**. Levels below price are
 support, levels above are resistance. The nearest of each feeds the risk
 plan.
@@ -200,6 +203,7 @@ Every indicator produces an **evidence item**: a direction (+1 bullish,
 |---|---|---|---|
 | trend | EMA50 vs EMA200 | EMA50 > EMA200 | 1.0 if close agrees, else 0.5 |
 | trend | DMI | +DI > −DI | scales with ADX (0 at ADX 15, 1 at ADX 40) |
+| trend | SMA50/200 crossover | golden cross within the last 10 bars (death cross = bearish) | 0.7 |
 | structure | Market structure | bullish structure | 1.0 after BOS, 0.7 after CHoCH, 0.5 if no break yet |
 | momentum | MACD | histogram > 0 | 1.0 if MACD line agrees, else 0.5 |
 | momentum | RSI(14) | RSI > 55 (bearish < 45, neutral between) | distance from 50 / 20 |
@@ -284,12 +288,18 @@ the report. Bearish is the mirror image.
 
 ![Example chart](images/example_chart.png)
 
-* **black**: close; **teal / orange**: EMA50 / EMA200
-* **dashed grey**: confirmed swings (ZigZag)
-* **horizontal lines**: support (green) and resistance (red); thicker = more touches
-* **purple polyline + band**: harmonic pattern and its PRZ (here a *potential*
+* **candlesticks**: blue = close above open, orange = close below open
+* **dotted grey / teal / amber**: EMA20 / EMA50 / EMA200
+* **▲ / ▼ and dashed grey line**: confirmed swing lows / highs and the ZigZag between them
+* **horizontal lines**: the three nearest support (green) and resistance (red)
+  levels on each side, labelled `price ×touches`; thicker = more touches
+* **purple XABCD + band**: harmonic pattern and its PRZ (here a *potential*
   bearish Butterfly: if price rallies into ≈78.6–79.5, look for a turn down)
-* **lower panel**: RSI with 70/30 guides
+* **volume panel**: bars coloured like the candles, with the 20-bar average
+* **RSI panel**: shaded overbought (>70) and oversold (<30) zones
+* **MACD panel**: MACD line, signal line and histogram
+
+The chart shows the last 250 bars; all indicators are computed on the full history.
 
 ## 12. Why there is no look-ahead
 
@@ -309,7 +319,107 @@ information that wasn't available at the time. Monea avoids this by design:
 Pending swings and *active*/*potential* patterns can still change as new bars
 arrive. That's expected, and the report labels them as such.
 
-## 13. Glossary
+## 13. Backtesting and statistical validation
+
+Monea can replay history bar by bar to measure how its signals would have
+performed, and it is built so that this measurement cannot flatter itself.
+
+```bash
+monea backtest PANW --strategy confluence                    # walk-forward (default)
+monea backtest PANW CRWD FTNT --strategy harmonic --monte-carlo 2000
+monea backtest PANW --mode split                             # train / validation / test
+monea backtest PANW --mode simple --plot charts/             # one in-sample run
+```
+
+### Two strategies
+
+| Strategy | Enters when … | Stop | Target |
+|---|---|---|---|
+| `confluence` | the confluence score, coverage, supporting count and reward/risk all pass (thresholds are the tunable parameters) | structural stop from the risk plan | nearest opposing level (or 3 × ATR) |
+| `harmonic` | a pattern's D point is **confirmed** (its `known_at` bar) and its quality ≥ `min_quality` | the pattern's invalidation level | `target_retracement` of the AD leg (0.382 or 0.618) |
+
+The harmonic strategy is how Monea measures the **historical performance of
+each pattern type**: every report breaks trades down by tag (e.g. *Bullish
+Gartley*), and with several tickers it also prints the pooled table. Patterns
+that meet all four ratios are rare (a few per ticker over several years), so
+pool several tickers before reading anything into the per-pattern figures.
+
+### Execution model
+
+| Rule | Why |
+|---|---|
+| Decide at the close of bar *i*, fill at the **open of bar i+1** | the close of *i* is only known once bar *i* is over |
+| Stop and target both inside one bar → **stop first** | the bar's path is unknown; assume the worse case |
+| Price gaps through a level → fill at the **open**, not the level | you can't trade at a price that never printed |
+| Adverse **slippage** (5 bps) on every fill, **commission** (5 bps) each side | costs are real; both are configurable |
+| **Position sizing**: risk 1% of equity between entry and stop (capped at 1× notional), or a fixed fraction | comparable risk per trade |
+| Entry skipped if the open is already past the stop or target | avoids impossible trades |
+| Optional **time exit** (40 bars) and exit on an **opposite signal** (next open) | configurable exit conditions |
+
+### Never tune on the data you report
+
+| Mode | What happens |
+|---|---|
+| `split` | Chronological **train (60%) / validation (20%) / test (20%)**. Parameters are ranked on train, the top 3 are compared on validation, and the single winner is run **once** on test. Only test is the reported result. |
+| `walk-forward` (default) | Optimise on a rolling window (500 bars), trade the next unseen window (125 bars), slide forward, repeat. Only the unseen windows are stitched together and reported. If even the best parameters lost money in-sample, that fold **sits out**. |
+| `simple` | One run with default parameters. In-sample: useful for inspecting trades, **not** evidence. |
+
+![Walk-forward](images/walk_forward.png)
+
+The windows used for testing never overlap and always come after their
+training window. The tests check this, and that the optimiser is never
+shown a bar outside its training window.
+
+### Metrics
+
+Total and annualised return, maximum drawdown, Sharpe and Sortino ratios
+(annualised from bar returns: 252/year for daily, 52 for weekly, 252 × bars
+per day for intraday), profit factor, win rate, average trade return
+(% of equity), average R multiple, number of trades, exposure (% of bars in a
+position), and buy-and-hold over the same window for comparison.
+Undefined values (no trades, no losing trades) are shown as `n/a`, never as
+infinity.
+
+![Backtest](images/backtest_equity.png)
+
+![Backtest report](images/backtest_report.png)
+
+*Synthetic regime-switching market, seed chosen as a typical outcome
+(+14% out-of-sample), not the best one; eight seeds ranged from about −1% to
++56%.* On pure random walks (five seeds), the same procedure returned between
+−8% and +2% out-of-sample: in-sample optimisation finds an apparent "edge" in
+most training windows even when none exists. That is exactly why Monea
+reports only out-of-sample results, and why a Monte Carlo spread and a
+comparison with buy-and-hold accompany every backtest.
+
+### Monte Carlo
+
+`--monte-carlo N` resamples the out-of-sample trades N times (with
+replacement) and compounds them. The spread shows how much the result depends
+on a handful of trades: a wide distribution or a high probability of loss
+means the observed return could easily have been luck.
+
+![Monte Carlo](images/monte_carlo.png)
+
+### Checking your own strategy for look-ahead
+
+Any object with `prepare(df)` and `signal(i) -> Order | None` is a strategy.
+`monea.backtesting.lookahead_check(make_strategy, df, bars)` compares each
+decision made with the full history against the decision made with history
+cut at that bar, and returns the bars where they differ. The test suite
+includes a strategy that cheats on purpose; the check catches it.
+
+## 14. Logging and errors
+
+* `--log-level INFO` (or `DEBUG`) prints structured log lines on stderr:
+  `INFO monea.data.providers: fetching data | ticker=PANW period=2y interval=1d`.
+* `--log-json` emits one JSON object per line, ready for a log pipeline.
+* Every expected failure is a subclass of `monea.exceptions.MoneaError`
+  (`DataProviderError`, `DataValidationError`, `InsufficientDataError`,
+  `BacktestError`). The CLI reports them per ticker, continues with the next
+  ticker and exits with code 1; unexpected errors are not swallowed.
+
+## 15. Glossary
 
 | Term | Meaning |
 |---|---|
@@ -325,3 +435,9 @@ arrive. That's expected, and the report labels them as such.
 | **Swing** | A confirmed turning point (high or low) |
 | **Quality** | 0–100 fit of a pattern's ratios to its specification |
 | **Score** | −100…+100 weighted agreement of the evidence; not a probability |
+| **Walk-forward** | Repeated optimise-then-test on consecutive windows; only the test windows are reported |
+| **Out-of-sample (OOS)** | Data that played no part in choosing parameters |
+| **Profit factor** | Gross profit ÷ gross loss |
+| **R multiple** | Trade P&L ÷ the amount risked (entry to stop) |
+| **Sharpe / Sortino** | Annualised mean return ÷ volatility (Sortino: ÷ downside volatility only) |
+| **Exposure** | Share of bars with an open position |

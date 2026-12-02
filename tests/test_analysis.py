@@ -113,7 +113,9 @@ def test_cli_with_fake_data(monkeypatch, capsys, random_walk_df):
     assert out["ticker"] == "AAA"
 
     def boom(*_):
-        raise cli.DataProviderError("no data")
+        from monea.exceptions import DataProviderError
+
+        raise DataProviderError("no data")
 
     monkeypatch.setattr(cli, "load_ohlcv", boom)
     assert cli.main(["BAD"]) == 1
@@ -125,3 +127,45 @@ def test_trending_series_produces_bullish_lean():
     a = analyze(ohlcv_from_close(close, wick=0.4))
     assert a.signal.direction == "bullish"
     assert a.regime.trend == "trending_bullish"
+
+
+@pytest.mark.parametrize("k", [80, 150, 233, 320, 499])
+def test_analyze_at_equals_truncated_analysis(random_walk_df, k):
+    """The backtester's per-bar view must equal re-running on data up to bar k (no look-ahead)."""
+    from monea.engine import analyze_at, build_context
+
+    ctx = build_context(random_walk_df)
+    a = to_dict(analyze_at(ctx, k, ticker="T"))
+    b = to_dict(analyze(random_walk_df.iloc[: k + 1], ticker="T"))
+    assert a == b
+
+
+def test_backtest_cli_modes(monkeypatch, capsys, random_walk_df):
+    monkeypatch.setattr(cli, "load_ohlcv", lambda t, p, i: (random_walk_df, None))
+    assert cli.main(["backtest", "AAA", "--mode", "simple", "--strategy", "harmonic"]) == 0
+    out = capsys.readouterr().out
+    assert "Backtest" in out and "in-sample" in out
+    assert cli.main(["backtest", "AAA", "--mode", "walk-forward", "--train-bars", "200",
+                     "--test-bars", "100", "--monte-carlo", "200", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["mode"] == "walk-forward" and len(data["result"]["folds"]) >= 2
+
+
+def test_structured_logging_json(capsys):
+    import logging
+
+    from monea.log import configure_logging
+
+    configure_logging("INFO", as_json=True)
+    logging.getLogger("monea.test").info("hello", extra={"ctx": {"ticker": "X", "bars": 3}})
+    line = json.loads(capsys.readouterr().err.strip())
+    assert line["msg"] == "hello" and line["ticker"] == "X" and line["level"] == "INFO"
+    configure_logging("WARNING")
+
+
+def test_report_has_confluence_split_and_volume(random_walk_df):
+    a = analyze(random_walk_df)
+    s = a.signal
+    assert s.bullish_score - s.bearish_score == pytest.approx(s.score)
+    txt = to_text(a)
+    assert "Volume: relative volume" in txt and "Confluence: bullish" in txt
