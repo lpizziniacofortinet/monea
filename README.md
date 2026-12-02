@@ -8,6 +8,12 @@ the evidence behind every conclusion.
 > scores are heuristic measures of how much the evidence agrees; they are not
 > calibrated probabilities, and nothing it prints is investment advice.
 
+![Example analysis chart](docs/images/example_chart.png)
+
+**New here? Read [How Monea works](docs/HOW_IT_WORKS.md)**: the pipeline,
+the harmonic patterns, market structure, regimes, how the score is built and
+how to read the report, with diagrams.
+
 ## Install
 
 Requires Python 3.11+.
@@ -42,6 +48,21 @@ cfg = load_config("config/default.toml")
 df, report = load_ohlcv("PANW", period="2y", interval="1d")
 print(to_text(analyze(df, cfg, ticker="PANW", data_report=report)))
 ```
+
+## What you get
+
+![Report screenshot](docs/images/report_screenshot.png)
+
+Every report gives a verdict and the reasons for it: supporting and
+conflicting evidence, the market regime, structure, levels, harmonic patterns
+with their exact Fibonacci ratios, and a risk reference.
+
+| | |
+|---|---|
+| ![Harmonic patterns](docs/images/harmonic_patterns.png) | ![Market structure](docs/images/structure.png) |
+| **Harmonic patterns**: Gartley, Bat, Butterfly, Crab per Carney's ratios, with PRZ and quality score | **Market structure**: HH/HL/LH/LL, Break of Structure, Change of Character |
+| ![Confluence](docs/images/confluence.png) | ![Regime](docs/images/regime.png) |
+| **Confluence**: weighted, category-averaged score with explicit actionability gates | **Regime**: trend × volatility, with the numbers behind each label |
 
 ## What it does
 
@@ -84,3 +105,4 @@ ruff check .
 ```
 
 Roadmap: [`docs/ACTION_PLAN.md`](docs/ACTION_PLAN.md).
+Figures: `python docs/scripts/make_figures.py` regenerates everything in `docs/images/`.
