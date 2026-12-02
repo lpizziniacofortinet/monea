@@ -58,6 +58,16 @@ def test_duplicates_unsorted_and_invalid_rows(base):
     assert (df["High"] >= df[["Open", "Close"]].max(axis=1)).all()
 
 
+@pytest.mark.parametrize("bad", [np.inf, -np.inf, -5.0])
+def test_non_finite_or_negative_volume_dropped(base, bad):
+    raw = base.copy()
+    raw.iloc[-1, raw.columns.get_loc("Volume")] = bad  # on the latest bar
+    df, rep = validate_ohlcv(raw)
+    assert len(df) == len(base) - 1
+    assert np.isfinite(df["Volume"]).all() and (df["Volume"] >= 0).all()
+    assert any("volume" in i for i in rep.issues)
+
+
 def test_empty_and_all_invalid_raise(base):
     with pytest.raises(DataValidationError):
         validate_ohlcv(pd.DataFrame())

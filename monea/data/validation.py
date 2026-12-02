@@ -74,7 +74,7 @@ def validate_ohlcv(
     * non-numeric / non-finite / non-positive prices -> row dropped
     * bars violating ``Low <= min(Open, Close)`` and ``High >= max(Open, Close)``
       -> row dropped (corrupt bar; repairing would invent data)
-    * missing volume -> 0 (indices often report none); negative volume -> row dropped
+    * missing volume -> 0 (indices often report none); infinite or negative volume -> row dropped
     """
     report = ValidationReport(rows_in=len(df))
     if df is None or df.empty:
@@ -121,10 +121,10 @@ def validate_ohlcv(
     if vol_nan.any():
         report.add(f"Filled {int(vol_nan.sum())} missing volume values with 0")
         df = df.assign(Volume=df["Volume"].fillna(0.0))
-    neg_vol = df["Volume"] < 0
-    if neg_vol.any():
-        report.add(f"Dropped {int(neg_vol.sum())} rows with negative volume")
-        df = df[~neg_vol]
+    bad_vol = ~np.isfinite(df["Volume"]) | (df["Volume"] < 0)
+    if bad_vol.any():
+        report.add(f"Dropped {int(bad_vol.sum())} rows with infinite or negative volume")
+        df = df[~bad_vol]
 
     if df.empty:
         raise DataValidationError("No valid rows left after validation")
