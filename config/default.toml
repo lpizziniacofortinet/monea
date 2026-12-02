@@ -1,0 +1,47 @@
+# Monea default configuration. Every key is optional; omitted keys keep defaults.
+
+[data]
+period = "2y"
+interval = "1d"          # 1h | 4h | 1d | 1wk
+
+[swing]
+method = "atr"           # "atr" or "percent"
+atr_period = 14
+atr_multiplier = 2.5     # reversal of 2.5 x ATR confirms a swing
+percent = 0.05           # used when method = "percent"
+
+[harmonic]
+tolerance = 0.04         # absolute tolerance around each Fibonacci ratio
+min_quality = 40.0
+recent_bars = 10         # completed patterns older than this are ignored
+
+[regime]
+adx_period = 14
+adx_trending = 25.0
+adx_ranging = 20.0
+trend_ema = 50
+slope_bars = 10
+vol_lookback = 252
+vol_high_percentile = 80.0
+vol_low_percentile = 20.0
+
+[scoring]
+actionable_score = 35.0
+high_vol_penalty = 10.0
+min_coverage = 0.6
+min_supporting = 3
+
+[scoring.weights]
+trend = 0.25
+structure = 0.20
+momentum = 0.20
+harmonic = 0.15
+volume = 0.10
+mean_reversion = 0.10
+
+[risk]
+atr_period = 14
+stop_atr_buffer = 0.5
+fallback_target_atr = 3.0
+min_reward_risk = 1.5
+level_tolerance_atr = 0.5
