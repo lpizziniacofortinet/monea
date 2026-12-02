@@ -16,8 +16,7 @@ OHLC = ["Open", "High", "Low", "Close"]
 OHLCV = [*OHLC, "Volume"]
 
 
-class DataValidationError(ValueError):
-    """Raised when data cannot be turned into a usable OHLCV frame."""
+from monea.exceptions import DataValidationError  # noqa: E402  (re-exported)
 
 
 @dataclass

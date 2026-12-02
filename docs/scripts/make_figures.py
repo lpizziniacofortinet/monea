@@ -264,16 +264,20 @@ def fig_confluence(a):
 
 
 def fig_report(a):
+    terminal(to_text(a).replace("_Monea", "Monea").rstrip("_"), "$ monea SYNTH --period 2y",
+             "report_screenshot.png")
+
+
+def terminal(txt, prompt, name):
     import textwrap
 
-    txt = to_text(a).replace("_Monea", "Monea").rstrip("_")
     lines = []
     for raw in txt.splitlines():
         lines += textwrap.wrap(raw, 140, subsequent_indent="    ") or [""]
     h = 0.17 * len(lines) + 0.4
     fig = plt.figure(figsize=(12.5, h))
     fig.patch.set_facecolor("#1e1e1e")
-    fig.text(0.01, 0.995, "$ monea SYNTH --period 2y", family="monospace", fontsize=9,
+    fig.text(0.01, 0.995, prompt, family="monospace", fontsize=9,
              color="#7fd1a8", va="top")
     for i, line in enumerate(lines):
         col = "#e6e6e6"
@@ -283,9 +287,89 @@ def fig_report(a):
             col = "#c8c8c8"
         fig.text(0.01, 0.995 - (i + 1.5) / (len(lines) + 2), line, family="monospace",
                  fontsize=8.6, color=col, va="top")
-    fig.savefig(OUT / "report_screenshot.png", dpi=140, facecolor=fig.get_facecolor())
+    fig.savefig(OUT / name, dpi=140, facecolor=fig.get_facecolor())
     plt.close(fig)
-    print("wrote", OUT / "report_screenshot.png")
+    print("wrote", OUT / name)
+
+
+# --------------------------------------------------------------------------- 8-11 backtesting
+def backtest_df():
+    """Regime-switching synthetic market (seed chosen as a typical, not best, outcome)."""
+    rng = np.random.default_rng(24)
+    n = 2000
+    mu = np.repeat(rng.choice([0.002, -0.002, 0.0], size=n // 250), 250)
+    c = 100 * np.exp(np.cumsum(mu + rng.normal(0, 0.011, n)))
+    df = ohlcv(c, volume=rng.integers(500_000, 1_500_000, n))
+    sp = np.abs(rng.normal(0, 0.005, n)) * c
+    df["High"] += sp
+    df["Low"] -= sp
+    return df
+
+
+def fig_walk_forward_timeline(df, wf):
+    fig, ax = plt.subplots(figsize=(12, 0.42 * len(wf.folds) + 1.3))
+    for k, f in enumerate(wf.folds):
+        y = len(wf.folds) - k
+        tr0, tr1 = df.index[f.train[0]], df.index[f.train[1] - 1]
+        te0, te1 = df.index[f.test[0]], df.index[f.test[1] - 1]
+        ax.barh(y, tr1 - tr0, left=tr0, height=0.6, color=BULL, alpha=0.25)
+        ax.barh(y, te1 - te0, left=te0, height=0.6, color=BEAR if f.sat_out else BULL)
+        r = f.result.metrics["total_return"]
+        ax.text(te1, y, f"  {'sat out' if f.sat_out else f'{r:+.1%}'}", va="center", fontsize=8,
+                color=MUTED)
+    ax.set_yticks(range(1, len(wf.folds) + 1))
+    ax.set_yticklabels([f"fold {len(wf.folds) - i}" for i in range(len(wf.folds))], fontsize=8)
+    ax.grid(axis="y", visible=False)
+    from matplotlib.patches import Patch
+
+    ax.legend(handles=[Patch(color=BULL, alpha=0.25, label="train: parameters chosen here"),
+                       Patch(color=BULL, label="test: out-of-sample, reported"),
+                       Patch(color=BEAR, label="test: sat out (training failed)")],
+              loc="lower left", fontsize=8, frameon=False, ncol=3, bbox_to_anchor=(0, 1.0))
+    ax.set_title("Walk-forward: optimise on each window, then trade the next unseen window", loc="left",
+                 pad=24)
+    save(fig, "walk_forward.png")
+
+
+def fig_monte_carlo(mc):
+    fig, ax = plt.subplots(figsize=(9, 3.6))
+    ax.hist(mc.samples, bins=50, color=BULL, alpha=0.8, edgecolor="white", linewidth=0.5)
+    for k, ls in (("p5", ":"), ("p50", "-"), ("p95", ":")):
+        v = mc.total_return[k]
+        ax.axvline(v, color=PRICE, ls=ls, lw=1)
+        ax.text(v, ax.get_ylim()[1] * 0.92, f" {k} {v:+.0%}", fontsize=8, color=PRICE)
+    ax.axvline(mc.observed_total_return, color=BEAR, lw=2)
+    ax.annotate(f"observed {mc.observed_total_return:+.0%}", (mc.observed_total_return, ax.get_ylim()[1] * 0.6),
+                xytext=(40, 0), textcoords="offset points", color=BEAR, fontsize=8.5, fontweight="bold",
+                va="center", bbox=dict(fc="white", ec="none", pad=1),
+                arrowprops=dict(arrowstyle="-", color=BEAR, lw=1))
+    ax.axvline(0, color=MUTED, lw=0.8)
+    ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
+    ax.set_xlabel("total return across bootstrap resamples of the out-of-sample trades")
+    ax.set_title(f"Monte Carlo: {mc.runs} resamples · probability of loss {mc.prob_loss:.0%}", loc="left")
+    save(fig, "monte_carlo.png")
+
+
+def backtest_figures():
+    from monea.backtesting import DEFAULT_GRIDS, make_factory, monte_carlo, walk_forward
+    from monea.backtesting.engine import BacktestResult
+    from monea.config import MoneaConfig
+    from monea.reporting.backtest_report import monte_carlo_text, walk_forward_text
+    from monea.reporting.plot import plot_backtest
+
+    df = backtest_df()
+    cfg = MoneaConfig()
+    wf = walk_forward(df, make_factory("confluence", cfg), DEFAULT_GRIDS["confluence"], cfg.backtest)
+    fig_walk_forward_timeline(df, wf)
+    res = BacktestResult("walk-forward", wf.folds[0].test[0], wf.folds[-1].test[1], wf.equity,
+                         wf.trades, wf.metrics, wf.benchmark_return)
+    plot_backtest(df, res, OUT / "backtest_equity.png",
+                  "SYNTH · confluence · walk-forward out-of-sample (blue = winner, orange = loser)")
+    print("wrote", OUT / "backtest_equity.png")
+    mc = monte_carlo(wf.trades, 2000, 7)
+    fig_monte_carlo(mc)
+    terminal(walk_forward_text(wf, df.index) + "\n\n" + monte_carlo_text(mc),
+             "$ monea backtest SYNTH --strategy confluence --monte-carlo 2000", "backtest_report.png")
 
 
 def main():
@@ -299,6 +383,7 @@ def main():
     print("wrote", OUT / "example_chart.png")
     fig_confluence(a)
     fig_report(a)
+    backtest_figures()
 
 
 if __name__ == "__main__":

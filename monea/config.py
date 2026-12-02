@@ -3,7 +3,7 @@
 Every tunable threshold lives here so that analysis code contains no magic
 numbers. Configs can be loaded from a TOML file whose tables mirror the
 dataclass names (``[swing]``, ``[harmonic]``, ``[regime]``, ``[scoring]``,
-``[risk]``, ``[data]``).
+``[risk]``, ``[data]``, ``[backtest]``).
 """
 
 from __future__ import annotations
@@ -88,6 +88,33 @@ class RiskConfig:
     fallback_target_atr: float = 3.0
     min_reward_risk: float = 1.5
     level_tolerance_atr: float = 0.5
+    level_lookback_bars: int = 250  # only swings this recent form support/resistance
+
+
+@dataclass(frozen=True)
+class BacktestConfig:
+    initial_capital: float = 100_000.0
+    commission_bps: float = 5.0  # per side, on traded notional
+    slippage_bps: float = 5.0  # adverse, applied to every fill
+    sizing: Literal["risk", "fixed_fraction"] = "risk"
+    risk_per_trade: float = 0.01  # fraction of equity lost if the stop is hit
+    fraction: float = 1.0  # fixed_fraction: notional as a fraction of equity
+    max_leverage: float = 1.0  # cap on notional / equity
+    allow_short: bool = True
+    max_holding_bars: int = 40  # 0 disables the time exit
+    exit_on_opposite: bool = True
+    min_trades: int = 5  # fewer trades than this -> objective is undefined
+    objective: str = "sharpe"
+    # Walk-forward: sit a fold out if even the best parameters scored below this in-sample
+    # (None disables). "Don't deploy what didn't work on the data it was tuned on."
+    min_train_objective: float | None = 0.0
+    train_fraction: float = 0.6
+    validation_fraction: float = 0.2
+    wf_train_bars: int = 500
+    wf_test_bars: int = 125
+    mc_runs: int = 1000
+    seed: int = 7
+    risk_free_rate: float = 0.0  # annual
 
 
 @dataclass(frozen=True)
@@ -98,6 +125,7 @@ class MoneaConfig:
     regime: RegimeConfig = field(default_factory=RegimeConfig)
     scoring: ScoringConfig = field(default_factory=ScoringConfig)
     risk: RiskConfig = field(default_factory=RiskConfig)
+    backtest: BacktestConfig = field(default_factory=BacktestConfig)
 
 
 def _merge(obj: Any, overrides: dict[str, Any]) -> Any:

@@ -27,3 +27,25 @@ def test_detect_key_points_accepts_2d_arrays():
     result = detect_key_points(prices.reshape(-1, 1))
     assert result == expected
     assert len(result) > 10
+
+
+def test_v01_helpers_still_available():
+    import pandas as pd
+
+    from patterns import (
+        calculate_rsi,
+        describe_patterns,
+        detect_moving_average_crossover,
+        detect_rsi_pattern,
+        suggest_action,
+    )
+
+    down = np.linspace(200, 100, 230)
+    up = np.linspace(100, 300, 40)
+    df = pd.DataFrame({"Close": np.concatenate([down, up])})
+    hits = {detect_moving_average_crossover(df.iloc[:k]) for k in range(202, len(df) + 1)}
+    assert "Bullish MA Crossover" in hits
+    assert detect_rsi_pattern(calculate_rsi(df)) == "Bearish RSI"
+    assert suggest_action(["Bullish RSI", None]) == "BUY"
+    assert suggest_action(["Bullish RSI", "Bearish Bat"]) == "HOLD"
+    assert describe_patterns([None]) == "No significant patterns detected."

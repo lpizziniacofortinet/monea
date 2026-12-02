@@ -34,6 +34,21 @@ monea PANW --config config/default.toml
 
 `python main.py TICKER` and the legacy `python patterns.py TICKER` also work.
 
+### Backtesting
+
+```bash
+monea backtest PANW                                   # confluence strategy, walk-forward
+monea backtest PANW CRWD FTNT --strategy harmonic --monte-carlo 2000
+monea backtest PANW --mode split --json               # train / validation / test
+monea backtest PANW --mode simple --plot charts/      # single in-sample run + equity chart
+```
+
+Parameters are only ever chosen on data that is not used to report the
+result (walk-forward or train/validation/test). See
+[Backtesting](docs/HOW_IT_WORKS.md#13-backtesting-and-statistical-validation).
+
+Add `--log-level INFO` (or `--log-json`) to any command for structured logs.
+
 Intervals: `1h`, `4h` (resampled from 1h), `1d`, `1wk`. Yahoo limits intraday
 history to roughly the last 730 days.
 
@@ -63,6 +78,8 @@ with their exact Fibonacci ratios, and a risk reference.
 | **Harmonic patterns**: Gartley, Bat, Butterfly, Crab per Carney's ratios, with PRZ and quality score | **Market structure**: HH/HL/LH/LL, Break of Structure, Change of Character |
 | ![Confluence](docs/images/confluence.png) | ![Regime](docs/images/regime.png) |
 | **Confluence**: weighted, category-averaged score with explicit actionability gates | **Regime**: trend × volatility, with the numbers behind each label |
+| ![Walk-forward](docs/images/walk_forward.png) | ![Backtest](docs/images/backtest_equity.png) |
+| **Walk-forward**: tune on one window, report only the next unseen one | **Backtest**: out-of-sample equity vs buy-and-hold, drawdown, every trade |
 
 ## What it does
 
@@ -74,12 +91,15 @@ with their exact Fibonacci ratios, and a risk reference.
 | `monea.patterns.harmonic` | Gartley, Bat, Butterfly, Crab per Carney's ratios; independent per-ratio tolerance; leg-direction checks; PRZ; quality score; completed / active / potential status. |
 | `monea.market` | HH/HL/LH/LL, BOS and CHoCH, clustered support/resistance, trend x volatility regime with reasons. |
 | `monea.analysis` | Weighted, category-averaged confluence score; supporting / conflicting evidence; structure-based risk/reward. |
-| `monea.reporting` | Text, JSON and chart output. |
+| `monea.backtesting` | Bar-by-bar engine (next-open fills, stop-first, gaps, costs, slippage, sizing), metrics, train/validation/test, walk-forward, Monte Carlo, look-ahead checker; confluence and harmonic strategies. |
+| `monea.reporting` | Text, JSON, candlestick/volume/RSI/MACD charts and backtest charts. |
+| `monea.log`, `monea.exceptions` | Structured (key=value or JSON) logging; `MoneaError` hierarchy. |
 
 ### Look-ahead and repainting
 
 Every step is causal: analysing `df.iloc[:k+1]` gives exactly what would have
-been reported at bar `k`. Confirmed swings never move; a swing's
+been reported at bar `k`, and the backtester's per-bar view is tested to be
+identical to that. Confirmed swings never move; a swing's
 `confirmed_at` is always after its extreme. Harmonic patterns whose D point is
 not yet confirmed are reported as `active` or `potential`, never `completed`.
 The tests check these properties.
