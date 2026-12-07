@@ -116,9 +116,16 @@ class App:
         self.port = 0
 
     # ---- jobs ----------------------------------------------------------------
-    def submit(self, kind: str, params: dict[str, Any]) -> Job:
+    def submit(self, kind: str, params: dict[str, Any]) -> Job | None:
+        """Queue a job, or return ``None`` if one is already queued or running.
+
+        The busy check and the registration happen under one lock, so two
+        simultaneous requests cannot both get through.
+        """
         job = Job(uuid.uuid4().hex[:12], kind, params)
         with self.jobs_lock:
+            if any(j.status in ("queued", "running") for j in self.jobs.values()):
+                return None
             self.jobs[job.id] = job
             for old in sorted(self.jobs.values(), key=lambda j: j.created)[:-KEEP_JOBS]:
                 if old.status in ("done", "error"):
@@ -375,10 +382,9 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(mc, int) or not 0 <= mc <= 10_000:
                 return self._error(HTTPStatus.BAD_REQUEST, "monte_carlo must be 0-10000")
             params.update(strategy=body["strategy"], mode=body["mode"], monte_carlo=mc)
-        busy = [j for j in self.app.jobs.values() if j.status in ("queued", "running")]
-        if busy:
-            return self._error(HTTPStatus.CONFLICT, "Another job is still running; wait for it to finish")
         job = self.app.submit(kind, params)
+        if job is None:
+            return self._error(HTTPStatus.CONFLICT, "Another job is still running; wait for it to finish")
         self._json(HTTPStatus.ACCEPTED, job.public())
 
 

@@ -136,3 +136,58 @@ def test_demo_provider_is_deterministic_and_flagged():
     assert any("Synthetic" in i for i in rep.issues)
     h4, _ = demo_loader("XYZ", "6mo", "4h")
     assert len(h4) > 0
+
+
+def test_concurrent_job_requests_admit_exactly_one(tmp_path):
+    """Simultaneous POSTs must not both pass the one-job-at-a-time guard."""
+    release = threading.Event()
+
+    def slow_loader(t, p, i):
+        release.wait(10)
+        return demo_loader(t, p, i)
+
+    app = App(MoneaConfig(), slow_loader, Store(tmp_path / "gui.json"), demo=True)
+    server = make_server(app, port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        barrier = threading.Barrier(8)
+        codes: list[int] = []
+
+        def post():
+            barrier.wait()
+            codes.append(call(app, "POST", "/api/jobs",
+                              {"kind": "scan", "tickers": ["AAA"], "interval": "1d", "period": "1y"})[0])
+
+        threads = [threading.Thread(target=post) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(20)
+        assert sorted(codes) == [202] + [409] * 7
+        assert sum(j.status in ("queued", "running") for j in app.jobs.values()) == 1
+    finally:
+        release.set()
+        server.shutdown()
+        server.server_close()
+        app.worker.shutdown(wait=True)
+
+
+def test_submit_is_atomic_under_contention(tmp_path):
+    app = App(MoneaConfig(), demo_loader, Store(tmp_path / "gui.json"))
+    gate = threading.Event()
+    app._run = lambda job: gate.wait(10)  # keep the first job "queued/running"
+    barrier = threading.Barrier(16)
+    accepted = []
+
+    def go():
+        barrier.wait()
+        accepted.append(app.submit("scan", {"tickers": ["A"], "interval": "1d", "period": "1y"}))
+
+    threads = [threading.Thread(target=go) for _ in range(16)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    gate.set()
+    app.worker.shutdown(wait=True)
+    assert sum(j is not None for j in accepted) == 1

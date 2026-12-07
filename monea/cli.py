@@ -148,7 +148,10 @@ def run_scan(args: argparse.Namespace) -> int:
             plot_analysis(i.df, i.analysis, args.plot / f"{i.ticker}_{cfg.data.interval}.png")
 
     if args.json:
-        print(json.dumps(_json_safe({"ranked": [to_dict(i.analysis) for i in items], "errors": errors}),
+        payload: dict[str, Any] = {"ranked": [to_dict(i.analysis) for i in items], "errors": errors}
+        if args.demo:
+            payload.update(_DEMO_JSON)
+        print(json.dumps(_json_safe(payload),
                          indent=2, default=str))
     else:
         if args.demo:
@@ -182,6 +185,9 @@ def _config(args: argparse.Namespace):
     return load_config(args.config, **({"data": data} if data else {}))
 
 
+_DEMO_JSON = {"demo": True, "data_notice": "Synthetic demo prices: invented by Monea, not real market data"}
+
+
 def _loader(args: argparse.Namespace):
     """Data source for this run: live download, or synthetic prices with --demo."""
     if getattr(args, "demo", False):
@@ -210,7 +216,7 @@ def run_analysis(args: argparse.Namespace) -> int:
             if plot_analysis(df, a, args.plot / f"{ticker}_{cfg.data.interval}.png") is None:
                 print("matplotlib not installed: skipping plot", file=sys.stderr)
         if args.json:
-            results.append(to_dict(a))
+            results.append({**to_dict(a), **(_DEMO_JSON if args.demo else {})})
         else:
             print(to_text(a))
             print()
@@ -246,7 +252,7 @@ def run_backtest_cmd(args: argparse.Namespace) -> int:
                           title=f"{ticker} · {args.strategy} · {args.mode} (out-of-sample)"
                           if args.mode != "simple" else "")
         if args.json:
-            out.append(res.data)
+            out.append({**res.data, **(_DEMO_JSON if args.demo else {})})
         else:
             header = f"=== {ticker} · {cfg.data.interval} · {args.strategy} · {args.mode} ==="
             if args.demo:
