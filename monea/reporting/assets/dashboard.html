@@ -96,7 +96,7 @@ tbody tr.row:hover { background: var(--row-hover); }
 tbody tr.row.open { background: var(--row-hover); }
 td { padding: 10px 12px; vertical-align: middle; }
 td.num { text-align: right; white-space: nowrap; }
-.tk { all: unset; cursor: pointer; font-weight: 650; font-size: 15.5px; display: inline-flex; align-items: center; gap: 8px; }
+.tk { all: unset; cursor: pointer; font-weight: 650; font-size: 15.5px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .tk:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 3px; }
 .tk .caret { width: 10px; color: var(--ink-3); transition: transform .15s ease; display: inline-block; }
 tr.open .tk .caret { transform: rotate(90deg); }
@@ -154,6 +154,13 @@ dl.kv dt { color: var(--ink-3); }
 dl.kv dd { margin: 0; text-align: right; }
 .ratios { font-size: 13px; color: var(--ink-2); }
 .warn { color: var(--ink-2); font-size: 13px; }
+
+/* ---------- correlation ---------- */
+.corr { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 18px 20px; margin-top: 16px; }
+.corr h2 { font-size: 17px; margin: 0 0 6px; font-weight: 650; }
+.corr-sentence { color: var(--ink-2); margin: 0 0 12px; max-width: 80ch; }
+.corr-map { overflow-x: auto; }
+.corr-map svg text { font: 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: var(--ink-2); }
 
 /* ---------- footer ---------- */
 footer { color: var(--ink-3); font-size: 12.5px; margin-top: 20px; max-width: 90ch; }
@@ -227,6 +234,16 @@ footer a { color: inherit; }
       <tbody id="rows"></tbody>
     </table>
   </div>
+  <section class="corr" id="corr" hidden aria-labelledby="corr-title">
+    <h2 id="corr-title">How these tickers move together</h2>
+    <p id="corr-sentence" class="corr-sentence"></p>
+    <div class="controls" role="group" aria-label="Correlation view">
+      <button class="chip corr-mode" data-mode="raw" aria-pressed="true">Daily returns</button>
+      <button class="chip corr-mode" data-mode="residual" aria-pressed="false">After removing the market</button>
+    </div>
+    <div id="corr-map" class="corr-map"></div>
+    <p class="small muted" id="corr-note"></p>
+  </section>
   <div class="errors" id="errors"></div>
 
   <footer>
@@ -283,6 +300,59 @@ footer a { color: inherit; }
       DATA.errors.map((e) => `${esc(e.ticker)} (${esc(e.error)})`).join("; ");
   }
 
+
+  // ---------- correlation ----------
+  const C = DATA.correlation;
+  let corrMode = "raw";
+  const fmtCorr = (v) => { const r = Math.round(v * 100) / 100; return (r === 0 ? 0 : r).toFixed(2).replace(/^(-?)0\./, "$1."); };
+  function drawCorr() {
+    const m = corrMode === "residual" && C.residual ? C.residual : C.raw;
+    const t = C.tickers, n = t.length;
+    const cell = Math.max(14, Math.min(40, Math.floor(560 / n))), lab = 78, top = 70;
+    const W = lab + n * cell + 170, H = Math.max(top + n * cell + 10, top + 110);
+    let out = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(C.sentence)}">`;
+    t.forEach((name, k) => {
+      out += `<text x="${lab - 6}" y="${top + k * cell + cell / 2 + 4}" text-anchor="end">${esc(name)}</text>`;
+      out += `<text transform="translate(${lab + k * cell + cell / 2 + 4},${top - 6}) rotate(-50)">${esc(name)}</text>`;
+    });
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
+      const v = m[a][b], x = lab + b * cell, y = top + a * cell;
+      if (v == null) {
+        out += `<rect x="${x}" y="${y}" width="${cell - 2}" height="${cell - 2}" rx="2" fill="var(--rule-soft)"><title>${esc(t[a])} and ${esc(t[b])}: n/a</title></rect>`;
+        continue;
+      }
+      const fill = a === b ? "var(--ink-3)" : v >= 0 ? "var(--bull)" : "var(--bear)";
+      const op = a === b ? 0.12 : Math.min(1, Math.abs(v));
+      out += `<rect x="${x}" y="${y}" width="${cell - 2}" height="${cell - 2}" rx="2" fill="${fill}" fill-opacity="${op.toFixed(3)}"><title>${esc(t[a])} and ${esc(t[b])}: ${fmtCorr(v)}</title></rect>`;
+      if (n <= 14 && a !== b && cell >= 30) out += `<text x="${x + (cell - 2) / 2}" y="${y + cell / 2 + 3}" text-anchor="middle" style="fill:${Math.abs(v) > 0.55 ? "#fff" : "var(--ink-2)"};font-size:11px">${fmtCorr(v)}</text>`;
+    }
+    const lx = lab + n * cell + 24;
+    [[1, "+1 always together"], [0.5, "+0.5"], [0, "0 unrelated"], [-0.5, "−0.5"], [-1, "−1 always opposite"]].forEach(([v, label], k) => {
+      const y = top + k * 20;
+      const fill = v >= 0 ? "var(--bull)" : "var(--bear)";
+      out += `<rect x="${lx}" y="${y}" width="14" height="14" rx="2" fill="${v === 0 ? "var(--rule-soft)" : fill}" fill-opacity="${v === 0 ? 1 : Math.abs(v)}"/>`;
+      out += `<text x="${lx + 20}" y="${y + 11}">${label}</text>`;
+    });
+    out += `</svg>`;
+    $("#corr-map").innerHTML = out;
+  }
+  if (C && C.tickers.length >= 2) {
+    $("#corr").hidden = false;
+    $("#corr-sentence").textContent = C.sentence;
+    if (!C.residual) document.querySelector('.corr-mode[data-mode="residual"]').hidden = true;
+    const dropped = Object.entries(C.dropped || {});
+    $("#corr-note").textContent = `Correlation of daily returns over the last ${C.nObs} bars` +
+      (C.residual ? `; "after removing the market" takes out each ticker's ${C.market} component first, which shows the bets that really overlap.` : ".") +
+      (dropped.length ? ` Left out: ${dropped.map(([k, v]) => `${k} (${v})`).join("; ")}.` : "") +
+      " Descriptive only.";
+    document.querySelectorAll(".corr-mode").forEach((b) => b.addEventListener("click", () => {
+      corrMode = b.dataset.mode;
+      document.querySelectorAll(".corr-mode").forEach((x) => x.setAttribute("aria-pressed", x === b));
+      drawCorr();
+    }));
+    drawCorr();
+  }
+
   // ---------- filters & sorting ----------
   const FILTERS = {
     all: () => true,
@@ -291,7 +361,7 @@ footer a { color: inherit; }
     bearish: (i) => i.signal.direction === "bearish",
     pattern: (i) => i.hasPattern,
   };
-  document.querySelectorAll(".chip").forEach((b) => {
+  document.querySelectorAll(".chip[data-filter]").forEach((b) => {
     $(".n", b).textContent = items.filter(FILTERS[b.dataset.filter]).length;
   });
   const state = { filter: "all", query: "", key: "score", dir: -1, open: null };
@@ -568,9 +638,9 @@ footer a { color: inherit; }
     const row = e.target.closest("tr.row");
     if (row) toggle(row.dataset.ticker);
   });
-  document.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll(".chip[data-filter]").forEach((b) => b.addEventListener("click", () => {
     state.filter = b.dataset.filter;
-    document.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    document.querySelectorAll(".chip[data-filter]").forEach((x) => x.setAttribute("aria-pressed", x === b));
     render();
   }));
   $("#search").addEventListener("input", (e) => { state.query = e.target.value; render(); });

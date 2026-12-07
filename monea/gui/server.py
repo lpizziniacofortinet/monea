@@ -164,7 +164,8 @@ class App:
         rows = [{"ticker": i.ticker, "score": round(i.analysis.signal.score, 1),
                  "actionable": i.analysis.signal.actionable, "direction": i.analysis.signal.direction}
                 for i in out.items]
-        return {"html": render_dashboard(out.items, out.errors, cfg, demo=self.demo), "rows": rows,
+        return {"html": render_dashboard(out.items, out.errors, cfg, demo=self.demo, correlation=out.correlation),
+                "rows": rows,
                 "errors": out.errors}
 
     def _backtest(self, job: Job) -> dict[str, Any]:

@@ -6,6 +6,8 @@ All notable changes to Monea. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-07
+
 ### Added
 - On-disk data cache (`~/.monea/cache`): fresh data served without network calls,
   incremental refresh, full re-download when adjusted history changes or weekly;
@@ -18,6 +20,14 @@ All notable changes to Monea. The format follows
   `[relative]` config section.
 - Demo prices now share a market factor and sector factors, so betas and correlations
   in demo mode are realistic.
+- Watchlist correlation (Phase 8.2): raw and market-removed correlation of daily returns
+  over 120 bars, effective number of independent bets, most alike pairs, names ordered
+  by clustering. Shown as a heat map under the dashboard, in the GUI, the terminal and
+  the scan JSON.
+
+### Fixed
+- Dashboard filter chips only bind to filter buttons (other chip-styled buttons no longer
+  break the filter counts).
 
 ### Changed
 - CI cancels superseded runs on pull requests only; every commit on `main` runs to the end.
@@ -101,7 +111,8 @@ Rebuild of the engine as the `monea` package. ([#7])
 Original single-file version (`patterns.py`): basic harmonic, moving-average-crossover and
 RSI detection with a BUY/SELL/HOLD vote. ([#1]-[#6])
 
-[Unreleased]: https://github.com/lpizziniacofortinet/monea/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/lpizziniacofortinet/monea/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/lpizziniacofortinet/monea/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/lpizziniacofortinet/monea/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/lpizziniacofortinet/monea/pull/9
 [0.3.0]: https://github.com/lpizziniacofortinet/monea/pull/8

@@ -3,7 +3,7 @@
 [![CI](https://github.com/lpizziniacofortinet/monea/actions/workflows/ci.yml/badge.svg)](https://github.com/lpizziniacofortinet/monea/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
-[![Changelog](https://img.shields.io/badge/changelog-0.5.0-informational)](CHANGELOG.md)
+[![Changelog](https://img.shields.io/badge/changelog-0.6.0-informational)](CHANGELOG.md)
 
 An explainable quantitative market analysis engine: harmonic patterns, market
 structure, regime classification, multi-indicator confluence and out-of-sample
@@ -127,6 +127,8 @@ with their exact Fibonacci ratios, and a risk reference.
 | **Harmonic patterns**: Gartley, Bat, Butterfly, Crab per Carney's ratios, with PRZ and quality score | **Market structure**: HH/HL/LH/LL, Break of Structure, Change of Character |
 | ![Confluence](docs/images/confluence.png) | ![Regime](docs/images/regime.png) |
 | **Confluence**: weighted, category-averaged score with explicit actionability gates | **Regime**: trend × volatility, with the numbers behind each label |
+| ![Correlation](docs/images/dashboard_correlation.png) | ![Dashboard detail](docs/images/dashboard_detail.png) |
+| **How your watchlist moves together**: correlation before and after removing the market, effective number of bets | **Relative strength**: how much of each move the market and sector explain, and what's left |
 | ![Walk-forward](docs/images/walk_forward.png) | ![Backtest](docs/images/backtest_equity.png) |
 | **Walk-forward**: tune on one window, report only the next unseen one | **Backtest**: out-of-sample equity vs buy-and-hold, drawdown, every trade |
 

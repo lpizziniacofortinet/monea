@@ -151,7 +151,10 @@ def run_scan(args: argparse.Namespace) -> int:
             plot_analysis(i.df, i.analysis, args.plot / f"{i.ticker}_{cfg.data.interval}.png")
 
     if args.json:
-        payload: dict[str, Any] = {"ranked": [to_dict(i.analysis) for i in items], "errors": errors}
+        from monea.reporting.html import correlation_payload
+
+        payload: dict[str, Any] = {"ranked": [to_dict(i.analysis) for i in items], "errors": errors,
+                                   "correlation": correlation_payload(outcome.correlation)}
         if args.demo:
             payload.update(_DEMO_JSON)
         print(json.dumps(_json_safe(payload),
@@ -160,11 +163,14 @@ def run_scan(args: argparse.Namespace) -> int:
         if args.demo:
             print("DEMO MODE: synthetic, invented prices, not real market data.")
         print(scan_table([(i.ticker, i.analysis) for i in items]))
+        if outcome.correlation is not None:
+            print("\n" + outcome.correlation.sentence())
         for t, e in errors.items():
             print(f"[{t}] error: {e}", file=sys.stderr)
     if not args.no_html:
         args.html.parent.mkdir(parents=True, exist_ok=True)
-        args.html.write_text(render_dashboard(items, errors, cfg, demo=args.demo), encoding="utf-8")
+        args.html.write_text(render_dashboard(items, errors, cfg, demo=args.demo, correlation=outcome.correlation),
+                             encoding="utf-8")
         print(f"\nDashboard written to {args.html.resolve()}", file=sys.stderr)
         if args.open:
             import webbrowser
