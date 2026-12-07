@@ -125,15 +125,43 @@ z-score) with **weight 0 by default**. It is displayed but does not move the sco
   - Harmonic patterns get their own table; their counts will probably be small, and the
     report will say so rather than draw conclusions.
 
-**Weight tuning, out-of-sample only:**
-- Fit non-negative category weights on 2016–2021 to maximise the rank correlation
-  between score and forward return.
-- Evaluate on 2022–2025, which plays no part in fitting.
-- New default weights are adopted **only if** the improvement on 2022–2025 is
-  significant. Otherwise the current weights stay, and the report shows the comparison
-  either way.
-- A category whose correlation is indistinguishable from zero keeps weight 0, and the
+**Three separate periods: fit, decide, report.** Using the same years to choose
+weights and to show how well they work would overstate the result, so the data is
+split by time into three parts that never mix:
+
+| Period | Years | Used for | Never used for |
+|---|---|---|---|
+| Development | 2016–2021 | Fitting weights, by walk-forward (below) | Reporting final results |
+| Selection | 2022–2023 | Deciding whether tuned weights replace the current ones | Fitting |
+| Holdout | 2024–2025 | Measuring the final configuration, once | Fitting or deciding anything |
+
+- **Fitting by walk-forward inside development.** For each year Y from 2018 to 2021,
+  fit non-negative category weights on the years before Y, maximising the rank
+  correlation between score and forward return, and score year Y with them. This
+  measures the *tuning procedure* out-of-sample rather than one lucky fit.
+- **Embargo between periods.** The outcome at a bar looks up to 20 bars ahead, so 20
+  bars are dropped at every boundary (development → selection, selection → holdout,
+  and between walk-forward years). Without this gap, a label near the end of one period
+  would contain prices from the next one.
+- **Adoption decision on selection only.** Tuned weights (fitted on all of development)
+  replace the current defaults **only if** their correlation on 2022–2023 beats the
+  current weights by more than the block-bootstrap uncertainty. Otherwise the current
+  weights stay. The comparison is reported either way.
+- **Category pruning on the same evidence.** A category whose correlation is
+  indistinguishable from zero on development *and* selection keeps weight 0, and the
   report recommends removing it. The harmonic category is included in this test.
+- **The holdout is touched once,** after every decision is made, to measure the
+  configuration that will ship. Its result is reported even if disappointing; changing
+  anything after seeing it would turn it into another selection period. A new holdout
+  then requires new data (time passing), which is the honest cost of looking.
+
+**What the dashboard shows depends on what was fitted:**
+- **Configuration unchanged** (current weights kept, no category pruned, so nothing was
+  chosen from the data): the record over the whole 2016–2025 range is legitimate.
+- **Any data-driven change** (tuned weights adopted *or* a category pruned): the record
+  comes **only from the 2024–2025 holdout**, the one period that played no part in fitting
+  or choosing, with its wider intervals.
+- Either way, the text says which period the figures come from.
 
 **Deliverables:**
 - **`monea calibrate`** writes `~/.monea/calibration.json`, containing the band statistics,
@@ -141,8 +169,9 @@ z-score) with **weight 0 by default**. It is displayed but does not move the sco
   It also writes an HTML report with reliability charts.
 - **Reports and dashboard** show the historical record next to a score *only when* a
   calibration file exists and its configuration hash matches the current settings.
-  Example wording: *"Historically (2016–2025, 50 stocks, n = 212): 20-bar excess return
-  went this way 56% of the time (95% CI 52–60%)."* This is always labelled as history,
+  Example wording (configuration unchanged): *"Historically (2016–2025, 50 stocks, n = 212):
+  20-bar excess return went this way 56% of the time (95% CI 52–60%)."* After a data-driven
+  change the same line reads *"In the 2024–2025 holdout (n = …)"*. This is always labelled as history,
   never as a probability of the next trade. It is the same statement for everyone, so it
   stays generic information.
 
@@ -153,6 +182,12 @@ z-score) with **weight 0 by default**. It is displayed but does not move the sco
   adopted.
 - Shuffling dates breaks the result, which shows the test can detect time leakage.
 - A configuration-hash mismatch hides the historical line instead of showing stale numbers.
+- **The holdout is provably untouched:** the fitting and selection functions receive
+  only their own date ranges (an assertion records every date they see), and a test
+  fails if any holdout or embargo date appears.
+- **The embargo works:** on a synthetic series whose label leaks across a boundary
+  without the gap, removing the embargo inflates the selection score, and restoring it
+  removes the inflation.
 
 ---
 
@@ -162,6 +197,8 @@ z-score) with **weight 0 by default**. It is displayed but does not move the sco
   point-in-time universe needs data Yahoo doesn't provide.
 - **Regime dependence:** 2016–2025 may not describe the next decade; the report shows
   results per sub-period so instability is visible.
+- **Short holdout:** two years × 50 stocks is enough for the main score bands but not
+  for rare signals; those will show "insufficient sample" in holdout-based figures.
 - **Data licence:** calibration runs locally on your own machine (personal use). A
   hosted version would need a licensed data feed (see the earlier assessment).
 - **Small samples** for harmonic patterns: reported, not hidden.
