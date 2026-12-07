@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from monea import __version__
 from monea.config import load_config
 from monea.data import SUPPORTED_INTERVALS, load_ohlcv
 from monea.engine import analyze
@@ -38,7 +39,9 @@ def _common(p: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="monea", description="Explainable market analysis")
     p.add_argument("tickers", nargs="*", default=["PANW"], help="Ticker symbols (default: PANW)")
+    p.add_argument("-V", "--version", action="version", version=f"monea {__version__}")
     _common(p)
+    p.epilog = "Other commands: 'monea scan --help' (watchlist dashboard), 'monea backtest --help'."
     return p
 
 

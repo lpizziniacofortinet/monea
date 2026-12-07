@@ -1,3 +1,5 @@
+# Runtime dependencies (mirrors pyproject.toml; matplotlib is only needed for PNG charts).
+# Prefer `pip install -e ".[plot]"`, which installs the `monea` command as well.
 numpy>=1.24
 pandas>=2.0
 yfinance>=0.2.50

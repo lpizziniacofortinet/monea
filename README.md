@@ -1,8 +1,13 @@
 # Monea
 
+[![CI](https://github.com/lpizziniacofortinet/monea/actions/workflows/ci.yml/badge.svg)](https://github.com/lpizziniacofortinet/monea/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
+[![Changelog](https://img.shields.io/badge/changelog-0.4.0-informational)](CHANGELOG.md)
+
 An explainable quantitative market analysis engine: harmonic patterns, market
-structure, regime classification and multi-indicator confluence, reported with
-the evidence behind every conclusion.
+structure, regime classification, multi-indicator confluence and out-of-sample
+backtesting, reported with the evidence behind every conclusion.
 
 > **Decision support, not a trading bot.** Monea never places orders. Its
 > scores are heuristic measures of how much the evidence agrees; they are not
@@ -10,16 +15,27 @@ the evidence behind every conclusion.
 
 ![Monea watchlist dashboard](docs/images/dashboard.png)
 
+## Quick start
+
+```bash
+git clone https://github.com/lpizziniacofortinet/monea.git && cd monea
+python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e ".[plot]"
+monea scan PANW CRWD FTNT NET ZS --open              # ranked watchlist dashboard in your browser
+```
+
 **New here? Read [How Monea works](docs/HOW_IT_WORKS.md)**: the pipeline,
-the harmonic patterns, market structure, regimes, how the score is built and
-how to read the report, with diagrams.
+the harmonic patterns, market structure, regimes, how the score is built,
+backtesting and how to read the dashboard, with diagrams.
 
 ## Install
 
-Requires Python 3.11+.
+Requires Python 3.11+. Runtime dependencies: NumPy, pandas, yfinance;
+matplotlib for PNG charts (the `plot` extra).
 
 ```bash
 pip install -e ".[plot]"        # add ",dev" for pytest + ruff
+monea --version
 ```
 
 ## Usage
@@ -140,5 +156,18 @@ pytest        # deterministic, no network
 ruff check .
 ```
 
-Roadmap: [`docs/ACTION_PLAN.md`](docs/ACTION_PLAN.md).
-Figures: `python docs/scripts/make_figures.py` regenerates everything in `docs/images/`.
+Roadmap: [`docs/ACTION_PLAN.md`](docs/ACTION_PLAN.md). Changes: [`CHANGELOG.md`](CHANGELOG.md).
+Figures: `python docs/scripts/make_figures.py` regenerates `docs/images/`;
+`python docs/scripts/make_dashboard_demo.py` rebuilds the demo dashboard and its
+screenshots (needs Playwright).
+
+The version lives in `monea/__init__.py` (`__version__`); `pyproject.toml` reads it from
+there. To release: update `CHANGELOG.md`, bump `__version__`, merge, then tag `vX.Y.Z`.
+
+## License
+
+Monea is licensed under the [GNU General Public License v3.0](LICENSE).
+
+It bundles [TradingView Lightweight Charts™](https://www.tradingview.com/lightweight-charts/)
+v5.3.0 (Copyright © TradingView, Inc., Apache License 2.0) for the HTML dashboard; see
+[`monea/reporting/assets/`](monea/reporting/assets/) for its licence and notice.
