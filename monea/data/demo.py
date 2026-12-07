@@ -8,26 +8,16 @@ down, sideways) so every part of the engine has something to find. Use it via
 
 from __future__ import annotations
 
-import re
 import zlib
 
 import numpy as np
 import pandas as pd
 
-_PERIOD = re.compile(r"^(\d+)(d|wk|mo|y)$")
-_DAYS = {"d": 1, "wk": 7, "mo": 30.4, "y": 365.25}
+from monea.data.periods import period_days
 
 
 def _calendar_days(period: str) -> float:
-    if period == "max":
-        return 365.25 * 20
-    if period == "ytd":
-        now = pd.Timestamp.today()
-        return float((now - pd.Timestamp(year=now.year, month=1, day=1)).days or 1)
-    m = _PERIOD.match(period)
-    if not m:
-        raise ValueError(f"Unsupported period {period!r} (examples: 6mo, 2y, 30d, max)")
-    return int(m.group(1)) * _DAYS[m.group(2)]
+    return min(period_days(period), 365.25 * 20)
 
 
 DEMO_NOTICE = "Synthetic demo prices: invented by Monea, not real market data"

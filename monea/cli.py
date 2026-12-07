@@ -4,6 +4,7 @@
     monea scan TICKER [TICKER ...]       ranked watchlist + interactive HTML dashboard
     monea backtest TICKER [TICKER ...]   backtest + out-of-sample validation
     monea gui                            local browser GUI for all of the above
+    monea cache info|clear               inspect or clear downloaded price data
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--log-json", action="store_true", help="Structured JSON log lines on stderr")
     p.add_argument("--demo", action="store_true",
                    help="Use invented, deterministic prices instead of downloading (offline demo; not real data)")
+    p.add_argument("--no-cache", action="store_true", help="Always download fresh data; don't read or write the cache")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -45,7 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-V", "--version", action="version", version=f"monea {__version__}")
     _common(p)
     p.epilog = ("Other commands: 'monea scan --help' (watchlist dashboard), 'monea backtest --help', "
-                "'monea gui' (browser interface).")
+                "'monea gui' (browser interface), 'monea cache info|clear'.")
     return p
 
 
@@ -194,6 +196,10 @@ def _loader(args: argparse.Namespace):
         from monea.data import demo_loader
 
         return demo_loader
+    if getattr(args, "no_cache", False) or not _config(args).data.cache:
+        from functools import partial
+
+        return partial(load_ohlcv, cache=False)
     return load_ohlcv  # resolved at call time, so tests can monkeypatch cli.load_ohlcv
 
 
@@ -271,6 +277,18 @@ def run_backtest_cmd(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "cache":
+        from monea.data.cache import cache_info, clear_cache
+
+        p = argparse.ArgumentParser(prog="monea cache", description="Inspect or clear downloaded price data")
+        p.add_argument("action", choices=["info", "clear"])
+        args = p.parse_args(argv[1:])
+        if args.action == "clear":
+            print(f"Removed {clear_cache()} cached series.")
+        else:
+            info = cache_info()
+            print(f"{info['series']} series, {int(info['bytes']) / 1e6:.1f} MB in {info['path']}")
+        return 0
     if argv and argv[0] == "gui":
         p = argparse.ArgumentParser(prog="monea gui", description="Open Monea's local browser GUI. It only "
                                     "listens on this computer (127.0.0.1) and is protected by a private link.")
@@ -278,6 +296,7 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--no-browser", action="store_true", help="Don't open the browser automatically")
         p.add_argument("--config", type=Path, help="TOML config file")
         p.add_argument("--demo", action="store_true", help="Use invented, deterministic prices (offline demo)")
+        p.add_argument("--no-cache", action="store_true", help="Always download fresh data; don't use the cache")
         p.add_argument("--log-level", default="WARNING")
         p.add_argument("--log-json", action="store_true")
         args = p.parse_args(argv[1:])
@@ -285,7 +304,7 @@ def main(argv: list[str] | None = None) -> int:
         from monea.gui.server import run
 
         try:
-            run(args.config, args.port, not args.no_browser, args.demo)
+            run(args.config, args.port, not args.no_browser, args.demo, no_cache=args.no_cache)
         except OSError as exc:
             print(f"Can't start the GUI on port {args.port}: {exc}. Try --port 0.", file=sys.stderr)
             return 1

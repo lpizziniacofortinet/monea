@@ -96,6 +96,7 @@ result (walk-forward or train/validation/test). See
 [Backtesting](docs/HOW_IT_WORKS.md#13-backtesting-and-statistical-validation).
 
 Add `--log-level INFO` (or `--log-json`) to any command for structured logs.
+Downloads are cached in `~/.monea/cache`; `--no-cache` skips it, `monea cache clear` empties it.
 
 Intervals: `1h`, `4h` (resampled from 1h), `1d`, `1wk`. Yahoo limits intraday
 history to roughly the last 730 days.
