@@ -141,3 +141,17 @@ def test_load_benchmarks_reports_failures():
     assert "SPY" in closes and "XLE" in errors and len(closes) == 11
     off = MoneaConfig(relative=RelativeConfig(enabled=False))
     assert load_benchmarks(["PANW"], off, loader) == ({}, {})
+
+
+def test_lone_auto_sector_needs_a_positive_fit_but_configured_one_is_kept():
+    rng = np.random.default_rng(7)
+    n = 600
+    idx = pd.bdate_range("2022-01-03", periods=n)
+    mkt, f = rng.normal(0, 0.01, n), rng.normal(0, 0.008, n)
+    px = lambda r: pd.Series(100 * np.exp(np.cumsum(r)), index=idx)  # noqa: E731
+    stock = px(mkt - 0.8 * f + rng.normal(0, 0.005, n))  # negatively related to the only sector left
+    only = {"XLE": px(mkt + f)}  # e.g. the other ten sector ETFs failed to load
+    auto = snapshot(compute_relative(stock, px(mkt), only, RelativeConfig(), "SPY", "auto"), n - 1)
+    assert auto.sector is None and auto.beta_sector is None  # falls back to market only
+    fixed = snapshot(compute_relative(stock, px(mkt), only, RelativeConfig(), "SPY", "configured"), n - 1)
+    assert fixed.sector == "XLE" and fixed.beta_sector < 0  # the user's explicit choice is respected
