@@ -4,11 +4,25 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "monea"
-version = "0.2.0"
+dynamic = ["version"]
 description = "Explainable quantitative market analysis engine (decision support, not a trading bot)."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
+keywords = ["technical-analysis", "harmonic-patterns", "backtesting", "market-structure", "quantitative-finance"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Office/Business :: Financial :: Investment",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+]
 dependencies = [
     "numpy>=1.24",
     "pandas>=2.0",
@@ -19,8 +33,17 @@ dependencies = [
 plot = ["matplotlib>=3.7"]
 dev = ["pytest>=8", "ruff>=0.5"]
 
+[project.urls]
+Homepage = "https://github.com/lpizziniacofortinet/monea"
+Documentation = "https://github.com/lpizziniacofortinet/monea/blob/main/docs/HOW_IT_WORKS.md"
+Changelog = "https://github.com/lpizziniacofortinet/monea/blob/main/CHANGELOG.md"
+Issues = "https://github.com/lpizziniacofortinet/monea/issues"
+
 [project.scripts]
 monea = "monea.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "monea.__version__" }  # single source of truth: monea/__init__.py
 
 [tool.setuptools.packages.find]
 include = ["monea*"]

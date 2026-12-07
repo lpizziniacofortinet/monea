@@ -1,0 +1,84 @@
+# Changelog
+
+All notable changes to Monea. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[semantic versioning](https://semver.org/) (pre-1.0: minor versions may change behaviour).
+
+## [Unreleased]
+
+## [0.4.0] - 2026-12-07
+
+### Added
+- `monea scan`: ranked watchlist in the terminal plus one self-contained, offline HTML
+  dashboard: score gauges, filters, search, sorting, sparklines, and an interactive
+  candlestick chart per ticker (swings, support/resistance, stop/target, harmonic XABCD
+  and PRZ, volume and RSI) with the evidence behind the verdict. Light/dark mode, phone
+  layout, deep links (`#TICKER`). ([#9])
+- `--watchlist FILE` for scans; `monea --version`.
+- Bundles TradingView Lightweight Charts v5.3.0 (Apache-2.0) with its licence and notice.
+- Demo dashboard with synthetic data (`docs/demo/`) and a sandboxed-viewer check script.
+
+### Fixed
+- Dashboard rows now open inside sandboxed viewers (chat and mail previews).
+
+## [0.3.0] - 2026-12-02
+
+### Added
+- Backtesting engine: next-open fills, stop-first, gap fills, slippage, commission,
+  risk-based or fixed-fraction sizing, time and opposite-signal exits. ([#8])
+- Metrics: total and annualised return, max drawdown, Sharpe, Sortino, profit factor,
+  win rate, average trade, R multiple, exposure, buy-and-hold comparison.
+- Out-of-sample validation: train/validation/test, walk-forward (folds sit out when
+  training fails), Monte Carlo bootstrap, and a look-ahead checker for any strategy.
+- Confluence and harmonic strategies; per-pattern historical statistics.
+- `monea backtest` command; structured logging (`--log-level`, `--log-json`);
+  `MoneaError` exception hierarchy.
+- Candlestick chart with volume, RSI and MACD panels; backtest equity/drawdown chart;
+  bullish vs bearish confluence and volume conditions in the report.
+
+### Changed
+- Support/resistance only uses swings from the last 250 bars.
+- The v0.1 helpers (`detect_moving_average_crossover`, `suggest_action`, ...) are back in
+  `patterns.py`; the SMA 50/200 crossover is trend evidence again.
+
+### Fixed
+- High-volatility score penalty now applies in backtests; exposure counts the exit bar.
+
+## [0.2.0] - 2026-12-02
+
+Rebuild of the engine as the `monea` package. ([#7])
+
+### Added
+- Data layer: provider protocol, current yfinance, MultiIndex handling, OHLCV validation
+  with a repair log, 1h / 4h / 1d / 1wk bars, adjusted prices.
+- Indicators: Wilder RSI/ATR/ADX, MACD, SMA/EMA, Bollinger Bands, OBV, relative volume.
+- Causal swing detection (ATR or % threshold) that records when each swing was confirmed.
+- Harmonic engine per Carney's specifications (Gartley, Bat, Butterfly, Crab): per-ratio
+  tolerance, leg-direction checks, PRZ, quality score, completed/active/potential status.
+- Market structure (HH/HL/LH/LL, BOS, CHoCH), support/resistance, trend x volatility regime.
+- Weighted confluence score with explicit "not actionable" gating and a structural risk plan.
+- Text/JSON/PNG reports, multi-ticker CLI, CI on Python 3.11-3.13, `docs/HOW_IT_WORKS.md`.
+
+### Fixed
+- Bullish Gartley and Bat patterns were reported as bearish.
+- The defining AD/XA ratio was never checked, so Bat and Crab overlapped.
+- RSI used a simple average and returned NaN in a pure uptrend.
+
+### Changed
+- Requires Python 3.11+.
+
+## [0.1.0] - 2025-09-12
+
+Original single-file version (`patterns.py`): basic harmonic, moving-average-crossover and
+RSI detection with a BUY/SELL/HOLD vote. ([#1]-[#6])
+
+[Unreleased]: https://github.com/lpizziniacofortinet/monea/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/lpizziniacofortinet/monea/pull/9
+[0.3.0]: https://github.com/lpizziniacofortinet/monea/pull/8
+[0.2.0]: https://github.com/lpizziniacofortinet/monea/pull/7
+[0.1.0]: https://github.com/lpizziniacofortinet/monea/pulls?q=is%3Apr+is%3Aclosed+created%3A2025-09-11..2025-09-12
+[#1]: https://github.com/lpizziniacofortinet/monea/pull/1
+[#6]: https://github.com/lpizziniacofortinet/monea/pull/6
+[#7]: https://github.com/lpizziniacofortinet/monea/pull/7
+[#8]: https://github.com/lpizziniacofortinet/monea/pull/8
+[#9]: https://github.com/lpizziniacofortinet/monea/pull/9
