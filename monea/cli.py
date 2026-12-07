@@ -306,6 +306,7 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--no-browser", action="store_true", help="Don't open the browser automatically")
         p.add_argument("--config", type=Path, help="TOML config file")
         p.add_argument("--demo", action="store_true", help="Use invented, deterministic prices (offline demo)")
+        p.add_argument("--no-cache", action="store_true", help="Always download fresh data; don't use the cache")
         p.add_argument("--log-level", default="WARNING")
         p.add_argument("--log-json", action="store_true")
         args = p.parse_args(argv[1:])
@@ -313,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
         from monea.gui.server import run
 
         try:
-            run(args.config, args.port, not args.no_browser, args.demo)
+            run(args.config, args.port, not args.no_browser, args.demo, no_cache=args.no_cache)
         except OSError as exc:
             print(f"Can't start the GUI on port {args.port}: {exc}. Try --port 0.", file=sys.stderr)
             return 1
