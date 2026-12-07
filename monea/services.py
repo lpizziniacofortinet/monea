@@ -79,6 +79,7 @@ def load_benchmarks(
 class ScanOutcome:
     items: list[Any]  # monea.reporting.html.ScanItem, ranked
     errors: dict[str, str] = field(default_factory=dict)
+    correlation: Any | None = None  # monea.market.correlation.CorrelationView
 
 
 def scan_tickers(
@@ -104,7 +105,11 @@ def scan_tickers(
             log.error("scan failed", extra={"ctx": {"ticker": ticker, "error": str(exc)}})
             errors[ticker] = str(exc)
     items.sort(key=lambda i: rank_key(i.analysis))
-    return ScanOutcome(items, errors)
+    from monea.market.correlation import watchlist_correlation
+
+    market = cfg.relative.market
+    corr = watchlist_correlation({i.ticker: i.df["Close"] for i in items}, bench.get(market), market)
+    return ScanOutcome(items, errors, corr)
 
 
 @dataclass

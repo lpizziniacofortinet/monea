@@ -28,6 +28,7 @@
 | 7 Reporting, visualisation, CI | Candlestick chart with swings, patterns, S/R, volume, RSI, MACD; backtest charts; full terminal report (trend, momentum, volatility, volume, bullish vs bearish confluence); structured logging; exception hierarchy; docs and figures | ✅ |
 | 7b Watchlist dashboard | `monea scan`: ranked terminal table and one offline HTML page (score gauges, filters, sorting, interactive candlestick chart with swings, S/R, risk plan, harmonic XABCD/PRZ, volume, RSI; evidence panel; dark mode; mobile) | ✅ |
 | 7c Local GUI | `monea gui`: browser interface on 127.0.0.1 (watchlists, scans, backtests), cookie + header + Host checks, CSP; `--demo` synthetic data on every command | ✅ |
+| 8.0–8.2 Cache, relative strength, correlation | See `docs/PHASE8_PLAN.md`: on-disk cache; market/sector regression with residual strength (weight 0 until calibrated); watchlist correlation and effective bets | ✅ |
 | 8 Calibration | Use walk-forward results across a universe of tickers to tune scoring weights out-of-sample; only then consider showing empirical hit rates next to scores | ⏳ next |
 
 ## 3. Design decisions

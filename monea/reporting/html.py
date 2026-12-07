@@ -158,6 +158,21 @@ def item_payload(item: ScanItem, cfg: MoneaConfig) -> dict[str, Any]:
     }
 
 
+def correlation_payload(v: Any | None) -> dict[str, Any] | None:
+    if v is None:
+        return None
+
+    def mat(m: np.ndarray | None) -> list[list[float]] | None:
+        return None if m is None else [[round(float(x), 3) if np.isfinite(x) else None for x in row] for row in m]
+
+    return {
+        "tickers": v.tickers, "raw": mat(v.raw), "residual": mat(v.residual),
+        "effectiveBets": _num(v.effective_bets, 2), "effectiveBetsResidual": _num(v.effective_bets_residual, 2),
+        "window": v.window, "nObs": v.n_obs, "market": v.market, "sentence": v.sentence(),
+        "dropped": v.dropped,
+    }
+
+
 def _asset(name: str) -> str:
     return resources.files("monea.reporting").joinpath("assets", name).read_text(encoding="utf-8")
 
@@ -168,6 +183,7 @@ def render_dashboard(
     config: MoneaConfig | None = None,
     generated: datetime | None = None,
     demo: bool = False,
+    correlation: Any | None = None,
 ) -> str:
     """Return the complete HTML document."""
     cfg = config or MoneaConfig()
@@ -180,6 +196,7 @@ def render_dashboard(
         "demo": demo,
         "items": [item_payload(i, cfg) for i in items],
         "errors": [{"ticker": k, "error": v} for k, v in (errors or {}).items()],
+        "correlation": correlation_payload(correlation),
     }
     data = json.dumps(payload, allow_nan=False, separators=(",", ":")).replace("</", "<\\/")
     html = _asset("dashboard.html")

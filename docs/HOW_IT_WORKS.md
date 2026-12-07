@@ -27,7 +27,8 @@ the engine itself from synthetic data (`python docs/scripts/make_figures.py`).
 15. [The watchlist dashboard](#15-the-watchlist-dashboard)
 16. [The browser interface](#16-the-browser-interface)
 17. [Relative strength: is it the stock, or the market?](#17-relative-strength-is-it-the-stock-or-the-market)
-18. [Glossary](#18-glossary)
+18. [How a watchlist moves together](#18-how-a-watchlist-moves-together)
+19. [Glossary](#19-glossary)
 
 ---
 
@@ -458,8 +459,11 @@ grows right (blue) for bullish and left (orange) for bearish; the small ticks
 mark the actionable threshold (±35, or ±45 in a high-volatility regime). A
 solid bar means every gate passed; a pale bar means the evidence leans that way
 but something is missing, and the detail view says what. The other columns:
-last price, 1- and 20-bar change, a 60-bar sparkline, the regime, the best
-harmonic pattern and the reward/risk of the structural risk plan.
+last price, 1- and 20-bar change, *vs market* (the 20-bar return beyond what
+the market and sector implied, see [§17](#17-relative-strength-is-it-the-stock-or-the-market)),
+a 60-bar sparkline, the regime, the best harmonic pattern and the reward/risk of the
+structural risk plan. Below the list, a heat map shows how the tickers move together
+([§18](#18-how-a-watchlist-moves-together)).
 
 Filter with the chips (*Actionable*, *Bullish lean*, *Bearish lean*,
 *Harmonic pattern*), search by ticker, and sort by any column header.
@@ -578,7 +582,34 @@ switch it on yourself with `[scoring.weights] relative = 0.15`.
 Benchmarks are downloaded once per scan (and cached). If one fails, the report says
 "relative strength not available" and everything else carries on.
 
-## 18. Glossary
+## 18. How a watchlist moves together
+
+Eight tickers can be one bet in disguise. Below the ranked list, every scan (dashboard,
+GUI and terminal) shows how the watchlist's daily returns moved together over the last
+120 bars:
+
+![Correlation](images/dashboard_correlation.png)
+
+* **Daily returns** shows correlation as the prices moved: everything tends to look
+  related, because most stocks follow the market.
+* **After removing the market** first takes out each ticker's market component (its
+  beta to SPY over the same window), so what remains are the bets that genuinely
+  overlap: same sector, same theme.
+* Names are ordered so that similar ones sit next to each other; hover a cell for the
+  exact value.
+
+The sentence on top summarises it as the **effective number of independent bets**:
+from the eigenvalues λ of the correlation matrix, `(Σλ)² / Σλ²`. It equals the number
+of tickers when they are unrelated and 1 when they all move as one. For example: *"These 8
+tickers behave like about 3.3 independent bets (7.2 once the shared SPY move is
+removed)"* means most of the overlap comes from the market itself, not from the names.
+
+Tickers with less than 60 bars in the window, or whose price didn't move, are left out
+and listed underneath; the market index itself has no residual and shows "n/a" in the
+second view. Like everything in Monea this describes the list; it says nothing about
+what to hold.
+
+## 19. Glossary
 
 | Term | Meaning |
 |---|---|
@@ -603,3 +634,5 @@ Benchmarks are downloaded once per scan (and cached). If one fails, the report s
 | **Beta (β)** | How much a stock moves per 1% move of a benchmark |
 | **R²** | Share of a stock's movement a model explains (0–100%) |
 | **Residual / relative strength** | The part of a stock's return its market and sector don't explain |
+| **Correlation** | How closely two return series move together, from −1 (opposite) to +1 (in step) |
+| **Effective number of bets** | How many independent positions a set of correlated ones amounts to |
