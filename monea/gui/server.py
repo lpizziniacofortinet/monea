@@ -413,17 +413,29 @@ def make_server(app: App, host: str = "127.0.0.1", port: int = 8765) -> Threadin
     return server
 
 
+def default_loader(cfg: MoneaConfig, demo: bool = False, no_cache: bool = False) -> Loader:
+    """Data source honouring demo mode, ``--no-cache`` and ``[data] cache = false``."""
+    from functools import partial
+
+    from monea.data import demo_loader
+
+    if demo:
+        return demo_loader
+    if no_cache or not cfg.data.cache:
+        return partial(load_ohlcv, cache=False)
+    return load_ohlcv
+
+
 def run(
     config_path: Path | None = None,
     port: int = 8765,
     open_browser: bool = True,
     demo: bool = False,
     loader: Callable | None = None,
+    no_cache: bool = False,
 ) -> None:
-    from monea.data import demo_loader
-
     cfg = load_config(config_path)
-    app = App(cfg, loader or (demo_loader if demo else load_ohlcv), Store(store_path() / "gui.json"), demo)
+    app = App(cfg, loader or default_loader(cfg, demo, no_cache), Store(store_path() / "gui.json"), demo)
     server = make_server(app, port=port)
     url = f"http://127.0.0.1:{app.port}/?token={app.token}"
     print(f"Monea GUI running at {url}\n(this link contains a private key; press Ctrl+C to stop)"

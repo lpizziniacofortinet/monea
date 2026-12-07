@@ -150,3 +150,96 @@ def test_demo_mode_never_touches_the_cache(monkeypatch, tmp_path):
     monkeypatch.setenv("MONEA_HOME", str(tmp_path))
     demo_loader("DEMO", "1y", "1d")
     assert not (tmp_path / "cache").exists()
+
+
+def _write_raw(path, header: str | None, body: str = "Date,Open,High,Low,Close,Volume\n2026-12-01,1,2,0.5,1.5,10\n"):
+    import gzip
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(path, "wt") as fh:
+        fh.write((header + "\n" if header else "") + body)
+
+
+@pytest.mark.parametrize("meta", [
+    '{"version": 2, "ticker": "PANW"}',  # required timestamps missing
+    '{"version": 2, "ticker": "PANW", "period_days": 731, "full_at": "yesterday", "last_at": "x"}',  # bad values
+    '{"version": 2, "ticker": "PANW", "period_days": 731, "full_at": "2026-12-07T00:00:00", '
+    '"last_at": "2026-12-07T00:00:00"}',  # timestamps without a timezone
+    '[1, 2, 3]',  # not an object
+])
+def test_malformed_metadata_is_a_cache_miss_not_a_crash(setup, tmp_path, meta):
+    _, yahoo, cache = setup
+    _write_raw(tmp_path / "1d" / "PANW.csv.gz", "#MONEA " + meta)
+    out = cache.fetch("PANW", "2y", "1d")
+    assert len(yahoo.calls) == 1 and len(out) > 400  # re-downloaded and replaced
+
+
+def test_legacy_sidecar_format_is_replaced(setup, tmp_path):
+    _, yahoo, cache = setup
+    _write_raw(tmp_path / "1d" / "PANW.csv.gz", None)
+    (tmp_path / "1d" / "PANW.json").write_text('{"version": 1, "ticker": "PANW"}')
+    cache.fetch("PANW", "2y", "1d")
+    assert len(yahoo.calls) == 1
+    assert not (tmp_path / "1d" / "PANW.json").exists()
+    assert sorted(p.name for p in (tmp_path / "1d").iterdir()) == ["PANW.csv.gz"]
+
+
+def test_data_and_metadata_always_match_under_concurrent_writers(tmp_path):
+    """Two 'processes' rewrite the same series with different history lengths while a reader checks."""
+    import threading
+
+    clock = Clock("2026-12-07 22:00")
+    stop = threading.Event()
+    problems: list[str] = []
+
+    def writer(period: str):
+        while not stop.is_set():
+            # a fresh provider each time = an independent process doing a full download
+            CachedProvider(FakeYahoo(clock), tmp_path, now=clock)._full("PANW", period, "1d")
+
+    seen = 0
+
+    def reader():
+        nonlocal seen
+        import time
+
+        probe = CachedProvider(FakeYahoo(clock), tmp_path, now=clock)
+        deadline = time.monotonic() + 10
+        while probe._read("PANW", "1d") is None and time.monotonic() < deadline:  # wait for the first write
+            time.sleep(0.01)
+        end = time.monotonic() + 2.0
+        while time.monotonic() < end:
+            got = probe._read("PANW", "1d")
+            if got is None:
+                continue
+            seen += 1
+            df, meta = got
+            span = (df.index.max() - df.index.min()).days
+            if meta["period_days"] > 1000 and span < 1000:
+                problems.append(f"5y metadata with {span} days of data")
+            if meta["period_days"] < 400 and span > 400:
+                problems.append(f"1y metadata with {span} days of data")
+
+    threads = [threading.Thread(target=writer, args=(p,)) for p in ("5y", "1y")]
+    for t in threads:
+        t.start()
+    reader()
+    stop.set()
+    for t in threads:
+        t.join(10)
+    assert seen >= 20, "the reader must actually observe data for this test to mean anything"
+    assert problems == []
+
+
+def test_gui_honours_cache_settings():
+    from functools import partial
+
+    from monea.config import DataConfig, MoneaConfig
+    from monea.data import demo_loader
+    from monea.gui.server import default_loader
+
+    assert default_loader(MoneaConfig()) is load_ohlcv
+    off = default_loader(MoneaConfig(data=DataConfig(cache=False)))
+    assert isinstance(off, partial) and off.keywords == {"cache": False}
+    assert default_loader(MoneaConfig(), no_cache=True).keywords == {"cache": False}
+    assert default_loader(MoneaConfig(), demo=True) is demo_loader
