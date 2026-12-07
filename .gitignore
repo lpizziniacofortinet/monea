@@ -6,3 +6,5 @@ __pycache__/
 charts/
 !docs/images/*.png
 monea-watchlist.html
+build/
+dist/
