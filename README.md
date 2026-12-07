@@ -8,7 +8,7 @@ the evidence behind every conclusion.
 > scores are heuristic measures of how much the evidence agrees; they are not
 > calibrated probabilities, and nothing it prints is investment advice.
 
-![Example analysis chart](docs/images/example_chart.png)
+![Monea watchlist dashboard](docs/images/dashboard.png)
 
 **New here? Read [How Monea works](docs/HOW_IT_WORKS.md)**: the pipeline,
 the harmonic patterns, market structure, regimes, how the score is built and
@@ -23,6 +23,22 @@ pip install -e ".[plot]"        # add ",dev" for pytest + ruff
 ```
 
 ## Usage
+
+### Watchlist dashboard
+
+```bash
+monea scan PANW CRWD FTNT NET ZS --open        # ranked list + interactive HTML page
+monea scan --watchlist my-tickers.txt          # tickers from a file
+```
+
+One self-contained HTML file (works offline): the watchlist ranked by
+confluence score, filters and search, and for each ticker an interactive
+candlestick chart with swings, support/resistance, harmonic patterns, stop and
+target, plus the evidence behind the verdict. See
+[the dashboard guide](docs/HOW_IT_WORKS.md#15-the-watchlist-dashboard) or open the
+[demo file](docs/demo/watchlist-demo.html) locally.
+
+### Single-ticker report
 
 ```bash
 monea PANW                                   # daily bars, 2 years
@@ -92,7 +108,7 @@ with their exact Fibonacci ratios, and a risk reference.
 | `monea.market` | HH/HL/LH/LL, BOS and CHoCH, clustered support/resistance, trend x volatility regime with reasons. |
 | `monea.analysis` | Weighted, category-averaged confluence score; supporting / conflicting evidence; structure-based risk/reward. |
 | `monea.backtesting` | Bar-by-bar engine (next-open fills, stop-first, gaps, costs, slippage, sizing), metrics, train/validation/test, walk-forward, Monte Carlo, look-ahead checker; confluence and harmonic strategies. |
-| `monea.reporting` | Text, JSON, candlestick/volume/RSI/MACD charts and backtest charts. |
+| `monea.reporting` | Text, JSON, candlestick/volume/RSI/MACD charts, backtest charts and the self-contained HTML watchlist dashboard (bundles TradingView Lightweight Charts, Apache-2.0). |
 | `monea.log`, `monea.exceptions` | Structured (key=value or JSON) logging; `MoneaError` hierarchy. |
 
 ### Look-ahead and repainting

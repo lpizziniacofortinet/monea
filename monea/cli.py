@@ -1,6 +1,7 @@
 """Command-line interface.
 
     monea TICKER [TICKER ...]            analysis report (default command)
+    monea scan TICKER [TICKER ...]       ranked watchlist + interactive HTML dashboard
     monea backtest TICKER [TICKER ...]   backtest + out-of-sample validation
 """
 
@@ -59,6 +60,100 @@ def build_backtest_parser() -> argparse.ArgumentParser:
     _common(p)
     p.set_defaults(period="5y")
     return p
+
+
+def build_scan_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="monea scan",
+        description="Analyse a watchlist, print it ranked by confluence score and write an interactive "
+                    "HTML dashboard (one self-contained file, works offline).",
+    )
+    p.add_argument("tickers", nargs="*", help="Ticker symbols")
+    p.add_argument("-w", "--watchlist", type=Path, help="Text file with tickers (one per line or comma "
+                   "separated; '#' starts a comment)")
+    p.add_argument("--html", type=Path, default=Path("monea-watchlist.html"),
+                   help="Dashboard file to write (default: monea-watchlist.html)")
+    p.add_argument("--no-html", action="store_true", help="Only print the ranked table")
+    p.add_argument("--open", action="store_true", help="Open the dashboard in the default browser")
+    _common(p)
+    return p
+
+
+def read_watchlist(path: Path) -> list[str]:
+    """Tickers from a text file: one per line or comma separated; ``#`` starts a comment."""
+    out: list[str] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.split("#", 1)[0]
+        out += [t.strip().upper() for t in line.replace(";", ",").replace(" ", ",").split(",") if t.strip()]
+    return list(dict.fromkeys(out))
+
+
+def _rank_key(a) -> tuple[int, float]:
+    return (0 if a.signal.actionable else 1, -abs(a.signal.score))
+
+
+def scan_table(rows: list[tuple[str, Any]]) -> str:
+    head = f"{'':<3}{'ticker':<10}{'last':>11}{'score':>8}  {'verdict':<44}{'regime':<30}pattern"
+    lines = [head, "-" * len(head)]
+    for k, (t, a) in enumerate(rows, 1):
+        s = a.signal
+        pat = a.patterns[0].label + f" ({a.patterns[0].status})" if a.patterns else ""
+        mark = "*" if s.actionable else " "
+        lines.append(f"{k:<2}{mark}{t:<10}{a.close:>11.2f}{s.score:>+8.1f}  {s.verdict[:43]:<44}"
+                     f"{a.regime.label[:29]:<30}{pat}")
+    lines.append("* = actionable (all gates passed). Scores are heuristic agreement measures, not probabilities.")
+    return "\n".join(lines)
+
+
+def run_scan(args: argparse.Namespace) -> int:
+    from monea.reporting.html import ScanItem, render_dashboard
+
+    tickers = list(args.tickers)
+    if args.watchlist:
+        try:
+            tickers += read_watchlist(args.watchlist)
+        except OSError as exc:
+            print(f"Can't read watchlist {args.watchlist}: {exc}", file=sys.stderr)
+            return 2
+    tickers = list(dict.fromkeys(t.upper() for t in tickers))
+    if not tickers:
+        print("Give at least one ticker, e.g. 'monea scan PANW CRWD FTNT' or '--watchlist my.txt'.",
+              file=sys.stderr)
+        return 2
+    cfg = _config(args)
+    items, errors = [], {}
+    for k, ticker in enumerate(tickers, 1):
+        print(f"\r[{k}/{len(tickers)}] {ticker:<12}", end="", file=sys.stderr, flush=True)
+        try:
+            df, report = load_ohlcv(ticker, cfg.data.period, cfg.data.interval)
+            items.append(ScanItem(ticker, df, analyze(df, cfg, ticker=ticker, data_report=report)))
+            if args.plot:
+                from monea.reporting.plot import plot_analysis
+
+                args.plot.mkdir(parents=True, exist_ok=True)
+                plot_analysis(df, items[-1].analysis, args.plot / f"{ticker}_{cfg.data.interval}.png")
+        except MoneaError as exc:
+            log.error("scan failed", extra={"ctx": {"ticker": ticker, "error": str(exc)}})
+            errors[ticker] = str(exc)
+    print("\r" + " " * 30 + "\r", end="", file=sys.stderr)
+    items.sort(key=lambda i: _rank_key(i.analysis))
+
+    if args.json:
+        print(json.dumps(_json_safe({"ranked": [to_dict(i.analysis) for i in items], "errors": errors}),
+                         indent=2, default=str))
+    else:
+        print(scan_table([(i.ticker, i.analysis) for i in items]))
+        for t, e in errors.items():
+            print(f"[{t}] error: {e}", file=sys.stderr)
+    if not args.no_html:
+        args.html.parent.mkdir(parents=True, exist_ok=True)
+        args.html.write_text(render_dashboard(items, errors, cfg), encoding="utf-8")
+        print(f"\nDashboard written to {args.html.resolve()}", file=sys.stderr)
+        if args.open:
+            import webbrowser
+
+            webbrowser.open(args.html.resolve().as_uri())
+    return 1 if errors and not items else 0
 
 
 def _json_safe(obj: Any) -> Any:
@@ -186,6 +281,10 @@ def run_backtest_cmd(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "scan":
+        args = build_scan_parser().parse_args(argv[1:])
+        configure_logging(args.log_level, args.log_json)
+        return run_scan(args)
     if argv and argv[0] == "backtest":
         args = build_backtest_parser().parse_args(argv[1:])
         configure_logging(args.log_level, args.log_json)

@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monea watchlist</title>
+<style>
+:root {
+  --ground: #edf1f5;
+  --sheet: #ffffff;
+  --ink: #1c2633;
+  --ink-2: #4f5b6b;
+  --ink-3: #7c8796;
+  --rule: #d6dde5;
+  --rule-soft: #e7ecf1;
+  --bull: #257de0;
+  --bull-soft: #cfe2f8;
+  --bear: #e8641f;
+  --bear-soft: #fbdccb;
+  --pattern: #6a4ce2;
+  --support: #00a383;
+  --resist: #d93b3c;
+  --focus: #257de0;
+  --row-hover: #f5f8fb;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #17202b;
+    --sheet: #1e2935;
+    --ink: #e8edf2;
+    --ink-2: #b2bdc9;
+    --ink-3: #8592a1;
+    --rule: #33414f;
+    --rule-soft: #2a3643;
+    --bull: #5aa2f0;
+    --bull-soft: #23415f;
+    --bear: #f5884a;
+    --bear-soft: #5a3524;
+    --pattern: #9d86f5;
+    --support: #2fc9a6;
+    --resist: #f0686a;
+    --focus: #8fc1f7;
+    --row-hover: #243140;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.wrap { max-width: 1240px; margin: 0 auto; padding: 32px 24px 48px; }
+
+/* ---------- header ---------- */
+header.top { display: grid; grid-template-columns: 1fr auto; gap: 8px 24px; align-items: end; margin-bottom: 20px; }
+h1 { font-size: 28px; line-height: 1.15; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
+h1 .brand { color: var(--ink-3); font-weight: 500; }
+.summary { grid-column: 1 / -1; font-size: 17px; color: var(--ink-2); margin: 0; max-width: 72ch; }
+.summary strong { color: var(--ink); font-weight: 600; }
+.meta { color: var(--ink-3); font-size: 13px; text-align: right; }
+
+/* ---------- controls ---------- */
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+.chip {
+  font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--rule); background: transparent; color: var(--ink-2);
+}
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+.chip .n { opacity: .65; margin-left: 4px; }
+.search {
+  margin-left: auto; font: inherit; font-size: 14px; padding: 6px 10px; width: 200px; max-width: 100%;
+  border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet); color: var(--ink);
+}
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ---------- table ---------- */
+.board { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; }
+table { width: 100%; border-collapse: collapse; }
+thead th {
+  font-size: 12.5px; font-weight: 600; color: var(--ink-3); text-align: left; padding: 10px 12px;
+  border-bottom: 1px solid var(--rule); white-space: nowrap; background: var(--sheet);
+}
+thead th.num { text-align: right; }
+thead th button { all: unset; cursor: pointer; }
+thead th button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+thead th[aria-sort="ascending"] button::after { content: " ▲"; font-size: 9px; }
+thead th[aria-sort="descending"] button::after { content: " ▼"; font-size: 9px; }
+tbody tr.row { border-top: 1px solid var(--rule-soft); cursor: pointer; }
+tbody tr.row:first-child { border-top: 0; }
+tbody tr.row:hover { background: var(--row-hover); }
+tbody tr.row.open { background: var(--row-hover); }
+td { padding: 10px 12px; vertical-align: middle; }
+td.num { text-align: right; white-space: nowrap; }
+.tk { all: unset; cursor: pointer; font-weight: 650; font-size: 15.5px; display: inline-flex; align-items: center; gap: 8px; }
+.tk:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 3px; }
+.tk .caret { width: 10px; color: var(--ink-3); transition: transform .15s ease; display: inline-block; }
+tr.open .tk .caret { transform: rotate(90deg); }
+.up { color: var(--bull); }
+.down { color: var(--bear); }
+.muted { color: var(--ink-3); }
+.small { font-size: 13px; }
+
+/* the score gauge: the one bold element */
+.gauge { display: grid; grid-template-columns: 1fr 44px; align-items: center; gap: 10px; min-width: 240px; }
+.track { position: relative; height: 22px; }
+.track::before { content: ""; position: absolute; left: 0; right: 0; top: 10px; height: 2px; background: var(--rule-soft); }
+.track .zero { position: absolute; left: 50%; top: 2px; bottom: 2px; width: 1px; background: var(--ink-3); }
+.track .tick { position: absolute; top: 5px; bottom: 5px; width: 1px; background: var(--ink-3); opacity: .55; }
+.track .bar { position: absolute; top: 5px; height: 12px; border-radius: 2px; }
+.bar.bull { background: var(--bull-soft); }
+.bar.bear { background: var(--bear-soft); }
+.bar.bull.go { background: var(--bull); }
+.bar.bear.go { background: var(--bear); }
+.score { font-weight: 650; text-align: right; }
+.verdict { font-size: 12.5px; color: var(--ink-2); margin-top: 1px; white-space: nowrap; }
+.verdict.go { color: var(--ink); font-weight: 600; }
+.verdict.go.bull::before, .verdict.go.bear::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.verdict.go.bull::before { background: var(--bull); }
+.verdict.go.bear::before { background: var(--bear); }
+.pat { color: var(--pattern); font-size: 13px; white-space: nowrap; }
+.spark { display: block; }
+
+/* ---------- detail ---------- */
+tr.detail > td { padding: 0; border-top: 1px solid var(--rule-soft); }
+.detail-inner { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 0; animation: open .18s ease-out; }
+@keyframes open { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .detail-inner { animation: none; } .tk .caret { transition: none; } }
+.chartbox { padding: 16px 8px 8px 16px; border-right: 1px solid var(--rule-soft); }
+.chartbox > .sticky { position: sticky; top: 12px; }
+.chart { height: 520px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--ink-2); padding: 0 4px 8px; }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.side { padding: 18px 20px 20px; font-size: 14px; }
+.side h3 { font-size: 13px; font-weight: 600; color: var(--ink-3); margin: 18px 0 6px; }
+.side h3:first-child { margin-top: 0; }
+.side .headline { font-size: 17px; font-weight: 600; line-height: 1.3; margin: 0 0 4px; }
+.side p { margin: 0 0 6px; }
+.side ul { list-style: none; margin: 0; padding: 0; }
+.side li { padding: 5px 0; border-top: 1px solid var(--rule-soft); }
+.side li:first-child { border-top: 0; }
+.ev { display: grid; grid-template-columns: 14px 1fr; gap: 8px; }
+.ev .dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 7px; }
+.ev .name { font-weight: 600; }
+.ev .why { color: var(--ink-2); font-size: 13px; }
+.split { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--rule-soft); margin: 6px 0 4px; }
+.split span { display: block; height: 100%; }
+dl.kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; }
+dl.kv dt { color: var(--ink-3); }
+dl.kv dd { margin: 0; text-align: right; }
+.ratios { font-size: 13px; color: var(--ink-2); }
+.warn { color: var(--ink-2); font-size: 13px; }
+
+/* ---------- footer ---------- */
+footer { color: var(--ink-3); font-size: 12.5px; margin-top: 20px; max-width: 90ch; }
+footer p { margin: 4px 0; }
+footer a { color: inherit; }
+.errors { margin-top: 16px; font-size: 14px; color: var(--ink-2); }
+.empty { padding: 40px 16px; text-align: center; color: var(--ink-2); }
+
+@media (max-width: 960px) {
+  .detail-inner { grid-template-columns: 1fr; }
+  .chartbox { border-right: 0; border-bottom: 1px solid var(--rule-soft); }
+  .col-regime, .col-spark { display: none; }
+}
+@media (max-width: 640px) {
+  .wrap { padding: 20px 12px 32px; }
+  header.top { grid-template-columns: 1fr; }
+  .meta { text-align: left; }
+  .col-pat, .col-rr, .col-20 { display: none; }
+  .col-1 { display: none; }
+  table { table-layout: fixed; }
+  th.col-tk { width: 36%; }
+  th.col-last { width: 24%; }
+  td, thead th { padding-left: 8px; padding-right: 8px; }
+  .tk { font-size: 14.5px; white-space: nowrap; gap: 6px; }
+  .gauge { min-width: 0; grid-template-columns: 1fr 30px; gap: 6px; }
+  .verdict { white-space: normal; font-size: 11.5px; line-height: 1.3; }
+  .verdict:not(.go) { display: none; }
+  .chart { height: 400px; }
+  .chartbox { padding: 12px 4px 4px 8px; }
+  .side { padding: 14px 12px 16px; }
+  .search { margin-left: 0; width: 100%; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1><span class="brand">Monea</span> watchlist</h1>
+    <div class="meta" id="meta"></div>
+    <p class="summary" id="summary"></p>
+  </header>
+
+  <div class="controls" role="toolbar" aria-label="Filter the watchlist">
+    <button class="chip" data-filter="all" aria-pressed="true">All<span class="n"></span></button>
+    <button class="chip" data-filter="actionable" aria-pressed="false">Actionable<span class="n"></span></button>
+    <button class="chip" data-filter="bullish" aria-pressed="false">Bullish lean<span class="n"></span></button>
+    <button class="chip" data-filter="bearish" aria-pressed="false">Bearish lean<span class="n"></span></button>
+    <button class="chip" data-filter="pattern" aria-pressed="false">Harmonic pattern<span class="n"></span></button>
+    <input class="search" id="search" type="search" placeholder="Find a ticker" aria-label="Find a ticker">
+  </div>
+
+  <div class="board">
+    <table>
+      <thead>
+        <tr>
+          <th class="col-tk" data-key="ticker"><button>Ticker</button></th>
+          <th class="num col-last" data-key="close"><button>Last</button></th>
+          <th class="num col-1" data-key="change1"><button>1 day</button></th>
+          <th class="num col-20" data-key="change20"><button>20 days</button></th>
+          <th class="col-spark">Last 60 bars</th>
+          <th data-key="score" aria-sort="descending"><button title="Bearish ← 0 → bullish; ticks mark the actionable threshold">Confluence score</button></th>
+          <th class="col-regime" data-key="regime"><button>Regime</button></th>
+          <th class="col-pat" data-key="patterns"><button>Pattern</button></th>
+          <th class="num col-rr" data-key="rr"><button>Reward/risk</button></th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <div class="errors" id="errors"></div>
+
+  <footer>
+    <p id="disclaimer"></p>
+    <p>Charts: TradingView Lightweight Charts™, Copyright (c) 2026 TradingView, Inc., <a href="https://www.tradingview.com/" rel="noopener">tradingview.com</a>. Generated by Monea <span id="ver"></span>.</p>
+  </footer>
+</div>
+
+<script>/*__MONEA_LIB__*/</script>
+<script>
+(function () {
+  "use strict";
+  const DATA = "__MONEA_DATA__";
+  const LWC = window.LightweightCharts;
+  const $ = (s, el = document) => el.querySelector(s);
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = (v, d = 2) => (v == null ? "n/a" : Number(v).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }));
+  const tone = (v) => { const r = v == null ? 0 : Math.round(v * 1000); return r > 0 ? "up" : r < 0 ? "down" : ""; };
+  const pct = (v) => {
+    if (v == null) return "n/a";
+    const r = Math.round(v * 1000) / 10;
+    return r === 0 ? "0.0%" : (r > 0 ? "+" : "−") + Math.abs(r).toFixed(1) + "%";
+  };
+  const intraday = DATA.interval === "1h" || DATA.interval === "4h";
+  const INTERVALS = { "1h": "Hourly", "4h": "4-hour", "1d": "Daily", "1wk": "Weekly" };
+  const fmtDate = (iso) => new Date(iso).toLocaleString(undefined, intraday
+    ? { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }
+    : { day: "numeric", month: "short", year: "numeric" });
+
+  const items = DATA.items.map((it) => ({
+    ...it,
+    hasPattern: it.patterns.length > 0,
+    rr: it.risk ? it.risk.rewardRisk : null,
+  }));
+
+  // ---------- header ----------
+  const n = items.length;
+  const act = items.filter((i) => i.signal.actionable);
+  const bulls = items.filter((i) => i.signal.direction === "bullish").length;
+  const bears = items.filter((i) => i.signal.direction === "bearish").length;
+  const last = items.map((i) => i.asOf).sort().pop();
+  $("#meta").innerHTML = `${esc(INTERVALS[DATA.interval] || DATA.interval)} bars${last ? `, last close ${esc(fmtDate(last))}` : ""}<br>Generated ${esc(fmtDate(DATA.generated))}`;
+  let summary;
+  if (!n) summary = "No tickers could be analysed. See the errors below.";
+  else if (!act.length) summary = `None of the <strong>${n}</strong> tickers has an actionable setup right now. ${bulls} lean bullish, ${bears} lean bearish.`;
+  else summary = `<strong>${act.length} of ${n}</strong> tickers ${act.length === 1 ? "has" : "have"} an actionable setup: ${act.map((i) => `<strong>${esc(i.ticker)}</strong> (${i.signal.direction})`).join(", ")}. ${bulls} lean bullish, ${bears} lean bearish.`;
+  $("#summary").innerHTML = summary;
+  $("#disclaimer").textContent = DATA.disclaimer;
+  $("#ver").textContent = DATA.version;
+  if (DATA.errors.length) {
+    $("#errors").innerHTML = `<strong>Couldn't analyse ${DATA.errors.length} ticker${DATA.errors.length > 1 ? "s" : ""}:</strong> ` +
+      DATA.errors.map((e) => `${esc(e.ticker)} (${esc(e.error)})`).join("; ");
+  }
+
+  // ---------- filters & sorting ----------
+  const FILTERS = {
+    all: () => true,
+    actionable: (i) => i.signal.actionable,
+    bullish: (i) => i.signal.direction === "bullish",
+    bearish: (i) => i.signal.direction === "bearish",
+    pattern: (i) => i.hasPattern,
+  };
+  document.querySelectorAll(".chip").forEach((b) => {
+    $(".n", b).textContent = items.filter(FILTERS[b.dataset.filter]).length;
+  });
+  const state = { filter: "all", query: "", key: "score", dir: -1, open: null };
+  const KEYS = {
+    ticker: (i) => i.ticker,
+    close: (i) => i.close,
+    change1: (i) => i.change1,
+    change20: (i) => i.change20,
+    score: (i) => (i.signal.actionable ? 1000 : 0) + Math.abs(i.signal.score || 0),
+    regime: (i) => i.regime.label,
+    patterns: (i) => (i.patterns[0] ? i.patterns[0].quality : -1),
+    rr: (i) => i.rr,
+  };
+
+  function sorted() {
+    const f = FILTERS[state.filter];
+    const q = state.query.trim().toUpperCase();
+    const get = KEYS[state.key];
+    return items
+      .filter((i) => f(i) && (!q || i.ticker.toUpperCase().includes(q)))
+      .sort((a, b) => {
+        const x = get(a), y = get(b);
+        if (x == null && y == null) return 0;
+        if (x == null) return 1;
+        if (y == null) return -1;
+        return (x < y ? -1 : x > y ? 1 : 0) * state.dir;
+      });
+  }
+
+  // ---------- row pieces ----------
+  function spark(values) {
+    const v = values.filter((x) => x != null);
+    if (v.length < 2) return "";
+    const w = 110, h = 30, lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
+    const pts = v.map((y, k) => `${(k / (v.length - 1)) * w},${h - 2 - ((y - lo) / span) * (h - 4)}`).join(" ");
+    const col = v[v.length - 1] >= v[0] ? "var(--bull)" : "var(--bear)";
+    return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+  }
+
+  function gauge(s) {
+    const score = s.score || 0;
+    const halfW = Math.min(Math.abs(score), 100) / 2; // % of track
+    const side = score >= 0 ? "bull" : "bear";
+    const left = score >= 0 ? 50 : 50 - halfW;
+    const t = s.threshold / 2;
+    const go = s.actionable ? " go" : "";
+    return `<div class="gauge" title="Bullish ${fmt(s.bullish, 1)}, bearish ${fmt(s.bearish, 1)}; actionable at ±${s.threshold}">
+      <div>
+        <div class="track"><span class="tick" style="left:${50 - t}%"></span><span class="tick" style="left:${50 + t}%"></span>
+          <span class="bar ${side}${go}" style="left:${left}%;width:${halfW}%"></span><span class="zero"></span></div>
+        <div class="verdict${go} ${side}">${s.actionable ? (score >= 0 ? "Bullish candidate" : "Bearish candidate") : s.direction === "neutral" ? "Balanced" : `Leans ${s.direction}, not actionable`}</div>
+      </div>
+      <div class="score ${score > 0 ? "up" : score < 0 ? "down" : ""}">${score > 0 ? "+" : ""}${fmt(score, 0)}</div>
+    </div>`;
+  }
+
+  const REGIME = { trending_bullish: "Trending up", trending_bearish: "Trending down", ranging: "Ranging", unknown: "Unknown" };
+  function regimeText(r) {
+    return `${REGIME[r.trend] || r.trend}<div class="muted small">${esc(r.volatility)} volatility</div>`;
+  }
+
+  function patternText(ps) {
+    if (!ps.length) return `<span class="muted">None</span>`;
+    const p = ps[0];
+    const more = ps.length > 1 ? ` <span class="muted small">+${ps.length - 1}</span>` : "";
+    return `<span class="pat">${esc(p.label)}</span>${more}<div class="muted small">${esc(p.status)}, quality ${fmt(p.quality, 0)}</div>`;
+  }
+
+  function render() {
+    const rows = sorted();
+    const tb = $("#rows");
+    if (!rows.length) {
+      tb.innerHTML = `<tr><td colspan="9" class="empty">${items.length ? "No tickers match this filter." : "Nothing to show yet: run <code>monea scan TICKER …</code> with at least one ticker that has data."}</td></tr>`;
+      return;
+    }
+    tb.innerHTML = rows.map((i) => `
+      <tr class="row${state.open === i.ticker ? " open" : ""}" data-ticker="${esc(i.ticker)}">
+        <td><button class="tk" aria-expanded="${state.open === i.ticker}" aria-controls="d-${esc(i.ticker)}"><span class="caret">›</span>${esc(i.ticker)}</button></td>
+        <td class="num">${fmt(i.close)}</td>
+        <td class="num col-1 ${tone(i.change1)}">${pct(i.change1)}</td>
+        <td class="num col-20 ${tone(i.change20)}">${pct(i.change20)}</td>
+        <td class="col-spark">${spark(i.spark)}</td>
+        <td>${gauge(i.signal)}</td>
+        <td class="col-regime">${regimeText(i.regime)}</td>
+        <td class="col-pat">${patternText(i.patterns)}</td>
+        <td class="num col-rr">${i.rr == null ? '<span class="muted">n/a</span>' : fmt(i.rr) }</td>
+      </tr>${state.open === i.ticker ? `<tr class="detail" id="d-${esc(i.ticker)}"><td colspan="9"></td></tr>` : ""}`).join("");
+    if (state.open) {
+      const it = items.find((x) => x.ticker === state.open);
+      const cell = tb.querySelector("tr.detail > td");
+      if (it && cell) mountDetail(cell, it);
+    }
+  }
+
+  // ---------- detail ----------
+  let chart = null;
+  function destroyChart() { if (chart) { chart.remove(); chart = null; } }
+
+  function evList(list, empty) {
+    if (!list.length) return `<p class="muted">${empty}</p>`;
+    return `<ul>${list.map((e) => `<li class="ev"><span class="dot" style="background:${e.direction > 0 ? "var(--bull)" : e.direction < 0 ? "var(--bear)" : "var(--ink-3)"}"></span>
+      <div><div class="name">${esc(e.name)} <span class="muted small">${esc(e.category.replace("_", " "))}</span></div><div class="why">${esc(e.detail)}</div></div></li>`).join("")}</ul>`;
+  }
+
+  function headline(s) {
+    if (s.actionable) return s.direction === "bullish" ? "Bullish candidate, worth a closer look" : "Bearish candidate, worth a closer look";
+    if (s.direction === "neutral") return "No signal: the evidence is balanced";
+    return `Leans ${s.direction}, but not actionable`;
+  }
+
+  function mountDetail(cell, it) {
+    const s = it.signal;
+    const tot = (s.bullish || 0) + (s.bearish || 0) || 1;
+    const risk = it.risk;
+    cell.innerHTML = `<div class="detail-inner">
+      <div class="chartbox"><div class="sticky">
+        <div class="legend">
+          <span><i style="background:var(--ink-3)"></i>EMA 20</span>
+          <span><i style="background:var(--support)"></i>EMA 50</span>
+          <span><i style="background:#c98a00"></i>EMA 200</span>
+          <span><i style="background:var(--pattern)"></i>Harmonic pattern and PRZ</span>
+          <span><i style="background:var(--support)"></i>Support</span>
+          <span><i style="background:var(--resist)"></i>Resistance</span>
+          ${risk ? `<span><i style="background:var(--bear)"></i>Stop</span><span><i style="background:var(--bull)"></i>Target</span>` : ""}
+        </div>
+        <div class="chart" role="img" aria-label="Candlestick chart for ${esc(it.ticker)} with volume and RSI"></div>
+      </div></div>
+      <div class="side">
+        <h3>Verdict</h3>
+        <p class="headline">${esc(headline(s))}</p>
+        <div class="split" aria-hidden="true"><span style="width:${(100 * (s.bullish || 0)) / tot}%;background:var(--bull)"></span><span style="width:${(100 * (s.bearish || 0)) / tot}%;background:var(--bear)"></span></div>
+        <p class="small muted">Bullish evidence ${fmt(s.bullish, 1)}, bearish ${fmt(s.bearish, 1)}, coverage ${fmt((s.coverage || 0) * 100, 0)}%. The score measures agreement between signals; it is not a probability.</p>
+        ${s.reasons.slice(1).map((r) => `<p class="small">${esc(r)}</p>`).join("")}
+
+        <h3>Supporting</h3>${evList(s.supporting, "Nothing supports a direction.")}
+        <h3>Conflicting</h3>${evList(s.conflicting, "No conflicting evidence.")}
+
+        <h3>Regime and structure</h3>
+        <p>${esc(REGIME[it.regime.trend] || it.regime.trend)}, ${esc(it.regime.volatility)} volatility. Structure ${esc(it.structure.trend)}${it.structure.lastEvent ? `; last ${esc(it.structure.lastEvent.direction)} ${esc(it.structure.lastEvent.kind)} at ${fmt(it.structure.lastEvent.level)}` : ""}.</p>
+        ${it.regime.reasons.map((r) => `<p class="small muted">${esc(r)}</p>`).join("")}
+
+        ${risk ? `<h3>Risk reference</h3><dl class="kv">
+          <dt>Entry</dt><dd>${fmt(risk.entry)}</dd>
+          <dt>Stop</dt><dd>${fmt(risk.stop)}</dd>
+          <dt>Target</dt><dd>${fmt(risk.target)}</dd>
+          <dt>Reward/risk</dt><dd>${fmt(risk.rewardRisk)}</dd></dl>
+          <p class="small muted">Stop: ${esc(risk.stopBasis)}. Target: ${esc(risk.targetBasis)}.</p>` : ""}
+
+        ${it.patterns.length ? `<h3>Harmonic patterns</h3>${it.patterns.map((p) => `
+          <p><span class="pat">${esc(p.label)}</span>, ${esc(p.status)}, quality ${fmt(p.quality, 0)}${p.status === "potential" ? `, CD leg ${fmt(p.completion * 100, 0)}% complete` : ""}</p>
+          <p class="small">Reversal zone ${fmt(p.prz[0])} to ${fmt(p.prz[1])}; void beyond ${fmt(p.invalidation)}.</p>
+          <p class="ratios">${Object.entries(p.ratios).map(([k, v]) => `${esc(k)} ${esc(v)}`).join("<br>")}</p>`).join("")}` : ""}
+
+        <h3>Indicators</h3>
+        <dl class="kv">
+          <dt>RSI 14</dt><dd>${fmt(it.indicators.rsi, 1)}</dd>
+          <dt>MACD histogram</dt><dd>${fmt(it.indicators.macd_hist, 3)}</dd>
+          <dt>ADX</dt><dd>${fmt(it.indicators.adx, 1)}</dd>
+          <dt>ATR</dt><dd>${fmt(it.atr)} (${fmt((it.atr / it.close) * 100, 2)}%)</dd>
+          <dt>Relative volume</dt><dd>${fmt(it.indicators.rvol)}×</dd>
+        </dl>
+        ${it.warnings.length ? `<h3>Warnings</h3>${it.warnings.map((w) => `<p class="warn">${esc(w)}</p>`).join("")}` : ""}
+      </div></div>`;
+    drawChart($(".chart", cell), it);
+  }
+
+  function drawChart(el, it) {
+    destroyChart();
+    if (!LWC) { el.textContent = "Chart library failed to load."; return; }
+    const ink = css("--ink-2"), rule = css("--rule-soft"), bull = css("--bull"), bear = css("--bear");
+    const patternCol = css("--pattern"), sup = css("--support"), res = css("--resist");
+    chart = LWC.createChart(el, {
+      autoSize: true,
+      layout: { background: { type: "solid", color: "transparent" }, textColor: ink, fontSize: 12,
+        fontFamily: getComputedStyle(document.body).fontFamily, attributionLogo: true,
+        panes: { separatorColor: rule, separatorHoverColor: rule } },
+      grid: { vertLines: { color: rule }, horzLines: { color: rule } },
+      rightPriceScale: { borderColor: rule },
+      timeScale: { borderColor: rule, timeVisible: intraday, secondsVisible: false, rightOffset: 6 },
+      crosshair: { mode: LWC.CrosshairMode.Normal },
+    });
+    const c = it.chart;
+    const candles = chart.addSeries(LWC.CandlestickSeries, {
+      upColor: bull, downColor: bear, wickUpColor: bull, wickDownColor: bear, borderVisible: false,
+    });
+    candles.setData(c.candles.map(([t, o, h, l, cl]) => ({ time: t, open: o, high: h, low: l, close: cl })));
+    const line = (data, color, extra = {}) => {
+      const s = chart.addSeries(LWC.LineSeries, { color, lineWidth: 1.5, priceLineVisible: false,
+        lastValueVisible: false, crosshairMarkerVisible: false, ...extra });
+      s.setData(data.map(([t, v]) => ({ time: t, value: v })));
+      return s;
+    };
+    line(c.ema20, css("--ink-3"), { lineStyle: LWC.LineStyle.Dotted, lineWidth: 1 });
+    line(c.ema50, sup);
+    line(c.ema200, "#c98a00");
+
+    const markers = c.swings.map((s) => s.kind === "high"
+      ? { time: s.time, position: "aboveBar", shape: "arrowDown", color: bear, size: 0.6 }
+      : { time: s.time, position: "belowBar", shape: "arrowUp", color: bull, size: 0.6 });
+
+    it.levels.forEach((lv) => candles.createPriceLine({ price: lv.price, color: lv.kind === "support" ? sup : res,
+      lineWidth: 1, lineStyle: LWC.LineStyle.Dashed, axisLabelVisible: true,
+      title: `${lv.kind === "support" ? "S" : "R"} ×${lv.touches}` }));
+    if (it.risk) {
+      candles.createPriceLine({ price: it.risk.stop, color: bear, lineWidth: 1, lineStyle: LWC.LineStyle.SparseDotted, title: "stop" });
+      candles.createPriceLine({ price: it.risk.target, color: bull, lineWidth: 1, lineStyle: LWC.LineStyle.SparseDotted, title: "target" });
+    }
+    // Several specs can match the same five points: draw each distinct shape once,
+    // and only the best pattern's reversal zone (the others are listed beside the chart).
+    const drawn = new Set();
+    it.patterns.forEach((p, idx) => {
+      const key = p.points.map((q) => q.time + ":" + q.price).join("|");
+      if (!drawn.has(key)) {
+        drawn.add(key);
+        line(p.points.map((q) => [q.time, q.price]), patternCol, { lineWidth: 2 });
+        p.points.forEach((q, k) => markers.push({ time: q.time, position: k % 2 === (p.direction === "bullish" ? 0 : 1) ? "belowBar" : "aboveBar",
+          shape: "circle", color: patternCol, text: q.name, size: 0.4 }));
+      }
+      if (idx === 0) [p.prz[0], p.prz[1]].forEach((y, k) => candles.createPriceLine({ price: y, color: patternCol, lineWidth: 1,
+        lineStyle: LWC.LineStyle.LargeDashed, axisLabelVisible: k === 0, title: k === 0 ? p.name + " PRZ" : "" }));
+    });
+    markers.sort((a, b) => a.time - b.time);
+    LWC.createSeriesMarkers(candles, markers);
+
+    const vol = chart.addSeries(LWC.HistogramSeries, { priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false }, 1);
+    vol.setData(c.candles.map(([t, o, , , cl, v]) => ({ time: t, value: v, color: cl >= o ? bull + "88" : bear + "88" })));
+    const r = chart.addSeries(LWC.LineSeries, { color: patternCol, lineWidth: 1.5, priceLineVisible: false, lastValueVisible: true }, 2);
+    r.setData(c.rsi.map(([t, v]) => ({ time: t, value: v })));
+    [70, 30].forEach((y) => r.createPriceLine({ price: y, color: css("--ink-3"), lineWidth: 1, lineStyle: LWC.LineStyle.Dashed, axisLabelVisible: false }));
+    const panes = chart.panes();
+    if (panes.length === 3) { panes[0].setStretchFactor(5); panes[1].setStretchFactor(1.2); panes[2].setStretchFactor(1.6); }
+    chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, c.candles.length - 160), to: c.candles.length + 6 });
+  }
+
+  // ---------- events ----------
+  function toggle(ticker) {
+    state.open = state.open === ticker ? null : ticker;
+    if (!state.open) destroyChart();
+    history.replaceState(null, "", state.open ? "#" + encodeURIComponent(state.open) : location.pathname + location.search);
+    render();
+    const btn = document.querySelector(`tr.row[data-ticker="${CSS.escape(ticker)}"] .tk`);
+    if (btn) btn.focus({ preventScroll: true });
+  }
+  $("#rows").addEventListener("click", (e) => {
+    const row = e.target.closest("tr.row");
+    if (row) toggle(row.dataset.ticker);
+  });
+  document.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => {
+    state.filter = b.dataset.filter;
+    document.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    render();
+  }));
+  $("#search").addEventListener("input", (e) => { state.query = e.target.value; render(); });
+  document.querySelectorAll("thead th[data-key]").forEach((th) => $("button", th).addEventListener("click", () => {
+    const key = th.dataset.key;
+    state.dir = state.key === key ? -state.dir : key === "ticker" || key === "regime" ? 1 : -1;
+    state.key = key;
+    document.querySelectorAll("thead th").forEach((x) => x.removeAttribute("aria-sort"));
+    th.setAttribute("aria-sort", state.dir > 0 ? "ascending" : "descending");
+    render();
+  }));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => render());
+
+  const fromHash = decodeURIComponent(location.hash.slice(1));
+  if (fromHash && items.some((i) => i.ticker === fromHash)) state.open = fromHash;
+  else if (items.length === 1) state.open = items[0].ticker;
+  render();
+})();
+</script>
+</body>
+</html>
