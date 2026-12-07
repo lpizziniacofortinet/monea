@@ -1,7 +1,9 @@
 """On-disk cache in front of a data provider.
 
-Files live in ``<monea home>/cache/<interval>/<TICKER>.csv.gz`` with a small JSON
-sidecar. Rules:
+Each series is one file, ``<monea home>/cache/<interval>/<TICKER>.csv.gz``: a
+first line ``#MONEA {json metadata}`` followed by the CSV. Keeping data and
+metadata in one file, replaced atomically, means a reader always sees a matching
+pair, even when two Monea processes update the same series. Rules:
 
 * **Fresh enough:** if the last download is younger than ``max_age`` (6 hours for
   daily/weekly bars, 15 minutes for intraday), the cache is served without any
@@ -22,6 +24,7 @@ Writes are atomic (temporary file + rename). Demo data is never cached.
 
 from __future__ import annotations
 
+import gzip
 import json
 import logging
 import os
@@ -40,7 +43,9 @@ from monea.data.validation import OHLCV, DataValidationError, normalize_columns
 
 log = logging.getLogger(__name__)
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2  # v2: metadata embedded in the data file (v1 used a sidecar)
+_HEADER = "#MONEA "
+_REQUIRED = ("version", "ticker", "period_days", "full_at", "last_at")
 FULL_REFRESH = pd.Timedelta(days=7)
 _SAFE = re.compile(r"[^A-Za-z0-9._\-=^]")
 # Short re-download windows for incremental refresh, by native interval.
@@ -78,47 +83,62 @@ class CachedProvider:
         self.stats = CacheStats()
 
     # ---- files -------------------------------------------------------------
-    def _paths(self, ticker: str, interval: str) -> tuple[Path, Path]:
+    def _path(self, ticker: str, interval: str) -> Path:
         name = _SAFE.sub("_", ticker.upper()).lstrip(".") or "_"  # no separators, no hidden files
-        d = self.root / interval
-        return d / f"{name}.csv.gz", d / f"{name}.json"
+        return self.root / interval / f"{name}.csv.gz"
 
     def _read(self, ticker: str, interval: str) -> tuple[pd.DataFrame, dict] | None:
-        data_p, meta_p = self._paths(ticker, interval)
-        if not data_p.exists() or not meta_p.exists():
+        """Data and metadata from one generation, or ``None`` if missing, old-format or damaged."""
+        path = self._path(ticker, interval)
+        if not path.exists():
             return None
         try:
-            meta = json.loads(meta_p.read_text(encoding="utf-8"))
-            if meta.get("version") != FORMAT_VERSION or meta.get("ticker") != ticker.upper():
-                return None
-            df = pd.read_csv(data_p, index_col=0, parse_dates=[0])
-            if list(df.columns) != OHLCV or df.empty:
+            with gzip.open(path, "rt", encoding="utf-8") as fh:
+                first = fh.readline()
+                if not first.startswith(_HEADER):
+                    return None  # v1 file or foreign content: treat as a miss and replace it
+                meta = json.loads(first[len(_HEADER):])
+                if not isinstance(meta, dict) or any(k not in meta for k in _REQUIRED):
+                    return None
+                if meta["version"] != FORMAT_VERSION or meta["ticker"] != ticker.upper():
+                    return None
+                # Parse everything the caller relies on now, so bad values count as damage, not crashes.
+                meta["period_days"] = float(meta["period_days"])
+                meta["full_at"] = pd.Timestamp(meta["full_at"])
+                meta["last_at"] = pd.Timestamp(meta["last_at"])
+                if meta["full_at"].tzinfo is None or meta["last_at"].tzinfo is None or meta["period_days"] <= 0:
+                    return None
+                df = pd.read_csv(fh, index_col=0, parse_dates=[0])
+            if list(df.columns) != OHLCV or df.empty or not isinstance(df.index, pd.DatetimeIndex):
                 return None
             if meta.get("tz"):
-                df.index = df.index.tz_localize("UTC").tz_convert(meta["tz"]) if df.index.tz is None else df.index
+                df.index = df.index.tz_localize("UTC").tz_convert(meta["tz"])
             return df, meta
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            log.warning("ignoring unreadable cache file", extra={"ctx": {"ticker": ticker, "error": str(exc)}})
+        except (OSError, EOFError, ValueError, KeyError, TypeError, gzip.BadGzipFile) as exc:
+            log.warning("ignoring damaged cache file", extra={"ctx": {"ticker": ticker, "error": str(exc)}})
             return None
 
     def _write(self, ticker: str, interval: str, df: pd.DataFrame, meta: dict) -> None:
-        data_p, meta_p = self._paths(ticker, interval)
-        data_p.parent.mkdir(parents=True, exist_ok=True)
+        path = self._path(ticker, interval)
+        path.parent.mkdir(parents=True, exist_ok=True)
         tz = str(df.index.tz) if isinstance(df.index, pd.DatetimeIndex) and df.index.tz is not None else None
         out = df.copy()
         if tz:
             out.index = out.index.tz_convert("UTC").tz_localize(None)
-        for target, writer in ((data_p, lambda p: out.to_csv(p, compression="gzip")),
-                               (meta_p, lambda p: Path(p).write_text(json.dumps({**meta, "tz": tz}),
-                                                                     encoding="utf-8"))):
-            fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".tmp-", suffix=target.suffix)
-            os.close(fd)
-            try:
-                writer(tmp)
-                os.replace(tmp, target)
-            finally:
-                if os.path.exists(tmp):
-                    os.unlink(tmp)
+        header = {**{k: (v.isoformat() if isinstance(v, pd.Timestamp) else v) for k, v in meta.items()}, "tz": tz}
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-", suffix=".csv.gz")
+        os.close(fd)
+        try:
+            with gzip.open(tmp, "wt", encoding="utf-8", newline="") as fh:
+                fh.write(_HEADER + json.dumps(header) + "\n")
+                out.to_csv(fh)
+            os.replace(tmp, path)  # one atomic step: data and metadata always match
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        legacy = path.with_name(path.name[: -len(".csv.gz")] + ".json")
+        if legacy.exists():  # v1 sidecar
+            legacy.unlink(missing_ok=True)
 
     # ---- fetching ----------------------------------------------------------
     def _download(self, ticker: str, period: str, interval: str) -> pd.DataFrame:
@@ -156,9 +176,8 @@ class CachedProvider:
         if cached is None:
             return self._slice(self._full(ticker, period, interval), period)
         df, meta = cached
-        want_days, have_days = period_days(period), float(meta.get("period_days", 0))
-        full_at = pd.Timestamp(meta["full_at"])
-        last_at = pd.Timestamp(meta["last_at"])
+        want_days, have_days = period_days(period), meta["period_days"]
+        full_at, last_at = meta["full_at"], meta["last_at"]
         if want_days > have_days * 1.001 or now - full_at > self.full_refresh:
             longest = period if want_days >= have_days else _days_to_period(have_days)
             return self._slice(self._full(ticker, longest, interval), period)
