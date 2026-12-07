@@ -24,7 +24,8 @@ the engine itself from synthetic data (`python docs/scripts/make_figures.py`).
 12. [Why there is no look-ahead](#12-why-there-is-no-look-ahead)
 13. [Backtesting and statistical validation](#13-backtesting-and-statistical-validation)
 14. [Logging and errors](#14-logging-and-errors)
-15. [Glossary](#15-glossary)
+15. [The watchlist dashboard](#15-the-watchlist-dashboard)
+16. [Glossary](#16-glossary)
 
 ---
 
@@ -419,7 +420,62 @@ includes a strategy that cheats on purpose; the check catches it.
   `BacktestError`). The CLI reports them per ticker, continues with the next
   ticker and exits with code 1; unexpected errors are not swallowed.
 
-## 15. Glossary
+## 15. The watchlist dashboard
+
+```bash
+monea scan PANW CRWD FTNT NET ZS CHKP OKTA S            # writes monea-watchlist.html
+monea scan --watchlist cyber.txt --open                 # tickers from a file, open in the browser
+monea scan --watchlist cyber.txt --interval 1wk --period 5y --html weekly.html
+```
+
+`monea scan` analyses every ticker, prints the list ranked in the terminal and
+writes **one HTML file** you can open in any browser. The file contains
+everything it needs (data, styles, scripts and the chart library), so it works
+offline and can be emailed or archived as a snapshot. A watchlist file holds one
+ticker per line or comma-separated; `#` starts a comment.
+
+![Watchlist dashboard](images/dashboard.png)
+
+**Reading the list.** Tickers with an actionable setup come first, then the
+rest by how strongly the evidence leans either way. The *confluence score* bar
+grows right (blue) for bullish and left (orange) for bearish; the small ticks
+mark the actionable threshold (±35, or ±45 in a high-volatility regime). A
+solid bar means every gate passed; a pale bar means the evidence leans that way
+but something is missing, and the detail view says what. The other columns:
+last price, 1- and 20-bar change, a 60-bar sparkline, the regime, the best
+harmonic pattern and the reward/risk of the structural risk plan.
+
+Filter with the chips (*Actionable*, *Bullish lean*, *Bearish lean*,
+*Harmonic pattern*), search by ticker, and sort by any column header.
+
+**Opening a ticker** (click the row or press Enter on it) shows:
+
+![Dashboard detail](images/dashboard_detail.png)
+
+* an interactive candlestick chart: drag to pan, scroll to zoom, hover for
+  values. It shows EMA 20/50/200, swing highs and lows, the nearest support and
+  resistance (`S ×3` = three touches), the stop and target of the risk plan,
+  the harmonic pattern with its X-A-B-C-D points and reversal zone, plus volume
+  and RSI panes;
+* the verdict in plain words, with the bullish/bearish evidence split;
+* every supporting and conflicting piece of evidence with its numbers;
+* regime and structure with their reasons, the risk reference, pattern ratios
+  against their specifications, key indicators and any data warnings.
+
+The address bar remembers the open ticker (`…/monea-watchlist.html#PANW`), so
+a link can point straight at one. The page follows your system's light or
+dark mode and works on a phone.
+
+| Dark mode | Phone |
+|---|---|
+| ![Dark mode](images/dashboard_dark.png) | ![Phone](images/dashboard_mobile.png) |
+
+Try it without any data: open
+[`docs/demo/watchlist-demo.html`](demo/watchlist-demo.html) (download it and
+open it locally). Its tickers are invented and its prices synthetic; regenerate
+it with `python docs/scripts/make_dashboard_demo.py`.
+
+## 16. Glossary
 
 | Term | Meaning |
 |---|---|

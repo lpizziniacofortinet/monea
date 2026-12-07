@@ -25,6 +25,9 @@ monea = "monea.cli:main"
 [tool.setuptools.packages.find]
 include = ["monea*"]
 
+[tool.setuptools.package-data]
+"monea.reporting" = ["assets/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

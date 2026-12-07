@@ -26,6 +26,7 @@
 | 5 Confluence + risk + reporting | Category-averaged weighted score, explicit "not actionable" gating, structural risk/reward, text/JSON/PNG, CLI | ✅ |
 | 6 Backtesting | Bar-by-bar engine (next-open fills, stop-first, gap fills, slippage, commission, risk/fixed sizing, time and opposite-signal exits); total/annualised return, max DD, Sharpe, Sortino, profit factor, win rate, avg trade, trades, exposure; train/validation/test; walk-forward with sit-out; Monte Carlo bootstrap; per-pattern statistics; look-ahead checker | ✅ |
 | 7 Reporting, visualisation, CI | Candlestick chart with swings, patterns, S/R, volume, RSI, MACD; backtest charts; full terminal report (trend, momentum, volatility, volume, bullish vs bearish confluence); structured logging; exception hierarchy; docs and figures | ✅ |
+| 7b Watchlist dashboard | `monea scan`: ranked terminal table and one offline HTML page (score gauges, filters, sorting, interactive candlestick chart with swings, S/R, risk plan, harmonic XABCD/PRZ, volume, RSI; evidence panel; dark mode; mobile) | ✅ |
 | 8 Calibration | Use walk-forward results across a universe of tickers to tune scoring weights out-of-sample; only then consider showing empirical hit rates next to scores | ⏳ next |
 
 ## 3. Design decisions

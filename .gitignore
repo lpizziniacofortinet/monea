@@ -5,3 +5,6 @@ __pycache__/
 *.png
 charts/
 !docs/images/*.png
+monea-watchlist.html
+build/
+dist/
