@@ -169,3 +169,13 @@ def test_report_has_confluence_split_and_volume(random_walk_df):
     assert s.bullish_score - s.bearish_score == pytest.approx(s.score)
     txt = to_text(a)
     assert "Volume: relative volume" in txt and "Confluence: bullish" in txt
+
+
+def test_demo_json_outputs_are_flagged(capsys, tmp_path):
+    for argv in (["DEMOX", "--demo", "--json"],
+                 ["scan", "DEMOX", "--demo", "--json", "--no-html"],
+                 ["backtest", "DEMOX", "--demo", "--json", "--mode", "simple", "--period", "2y"]):
+        assert cli.main(argv) == 0
+        data = json.loads(capsys.readouterr().out)
+        assert data["demo"] is True and "Synthetic" in data["data_notice"], argv
+    assert cli.main(["scan", "DEMOX", "--demo", "--no-html", "--json"]) == 0

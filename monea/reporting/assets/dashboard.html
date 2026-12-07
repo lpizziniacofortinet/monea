@@ -159,6 +159,7 @@ dl.kv dd { margin: 0; text-align: right; }
 footer { color: var(--ink-3); font-size: 12.5px; margin-top: 20px; max-width: 90ch; }
 footer p { margin: 4px 0; }
 footer a { color: inherit; }
+.demo-banner { background: var(--bear-soft); color: var(--ink); border-radius: 8px; padding: 10px 14px; margin: 0 0 16px; font-size: 14px; }
 .errors { margin-top: 16px; font-size: 14px; color: var(--ink-2); }
 .empty { padding: 40px 16px; text-align: center; color: var(--ink-2); }
 
@@ -195,6 +196,8 @@ footer a { color: inherit; }
     <div class="meta" id="meta"></div>
     <p class="summary" id="summary"></p>
   </header>
+
+  <p class="demo-banner" id="demo" hidden><strong>Demo data.</strong> Every price on this page is synthetic, invented by Monea's demo mode. Ticker names may match real companies, but the numbers do not.</p>
 
   <div class="controls" role="toolbar" aria-label="Filter the watchlist">
     <button class="chip" data-filter="all" aria-pressed="true">All<span class="n"></span></button>
@@ -272,6 +275,7 @@ footer a { color: inherit; }
   else summary = `<strong>${act.length} of ${n}</strong> tickers ${act.length === 1 ? "has" : "have"} an actionable setup: ${act.map((i) => `<strong>${esc(i.ticker)}</strong> (${i.signal.direction})`).join(", ")}. ${bulls} lean bullish, ${bears} lean bearish.`;
   $("#summary").innerHTML = summary;
   $("#disclaimer").textContent = DATA.disclaimer;
+  if (DATA.demo) $("#demo").hidden = false;
   $("#ver").textContent = DATA.version;
   if (DATA.errors.length) {
     $("#errors").innerHTML = `<strong>Couldn't analyse ${DATA.errors.length} ticker${DATA.errors.length > 1 ? "s" : ""}:</strong> ` +

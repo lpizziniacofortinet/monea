@@ -25,7 +25,8 @@ the engine itself from synthetic data (`python docs/scripts/make_figures.py`).
 13. [Backtesting and statistical validation](#13-backtesting-and-statistical-validation)
 14. [Logging and errors](#14-logging-and-errors)
 15. [The watchlist dashboard](#15-the-watchlist-dashboard)
-16. [Glossary](#16-glossary)
+16. [The browser interface](#16-the-browser-interface)
+17. [Glossary](#17-glossary)
 
 ---
 
@@ -475,7 +476,50 @@ Try it without any data: open
 open it locally). Its tickers are invented and its prices synthetic; regenerate
 it with `python docs/scripts/make_dashboard_demo.py`.
 
-## 16. Glossary
+## 16. The browser interface
+
+```bash
+monea gui                 # opens your browser at a private link
+monea gui --demo          # synthetic prices, no internet needed
+monea gui --port 0        # pick any free port
+```
+
+Everything the command line does, in a window:
+
+* **Watchlist scan.** Keep several named watchlists (saved in `~/.monea/gui.json`),
+  choose bar size and history, and run a scan. The ranked dashboard from
+  [§15](#15-the-watchlist-dashboard) appears in place; click a row for its chart
+  and evidence, open it in a new tab, or download it as a file.
+* **Backtest.** Up to ten tickers, either strategy, any validation mode and an
+  optional Monte Carlo. Each ticker gets its headline figures next to
+  buy-and-hold, the out-of-sample equity chart and the full text report; with
+  several tickers, a pooled table shows how each signal or pattern did overall.
+
+![GUI scan](images/gui_scan.png)
+
+![GUI backtest](images/gui_backtest.png)
+
+**How it is protected.** The GUI is for the person running it, on their own computer.
+There is no account system:
+
+| Measure | What it prevents |
+|---|---|
+| Listens on `127.0.0.1` only; refuses any other address | Other computers on the network reaching it |
+| Random key in the start-up link, exchanged for an `HttpOnly; SameSite=Strict` cookie | Other local users or browsers using it without the link |
+| Every API call needs that cookie **and** an `X-Monea` header; cross-origin pre-flights are always refused | Websites you visit triggering scans or edits (CSRF) |
+| `Host` header must be this loopback address | DNS-rebinding attacks |
+| Strict Content Security Policy; the dashboard runs in a sandboxed frame | Injected scripts and clickjacking |
+| Inputs validated (ticker syntax, list sizes, 64 KB bodies); one job at a time | Malformed requests and overload |
+
+To use it from another device, put a proper access layer in front of it (for
+example Tailscale or Cloudflare Access) rather than opening the port.
+
+**Demo mode** (`--demo` on any command) invents deterministic prices: the same
+ticker always gets the same series, with trending and ranging phases so every
+part of the engine has something to find. Names may match real companies, so
+every output in demo mode says the prices are synthetic.
+
+## 17. Glossary
 
 | Term | Meaning |
 |---|---|
