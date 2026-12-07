@@ -137,10 +137,11 @@ def run_scan(args: argparse.Namespace) -> int:
     cfg = _config(args)
 
     def progress(k: int, n: int, t: str) -> None:
-        print(f"\r[{k}/{n}] {t:<12}", end="", file=sys.stderr, flush=True)
+        label = f"loading {t}" if k == 0 else f"[{k}/{n}] {t}"
+        print(f"\r{label:<40}", end="", file=sys.stderr, flush=True)
 
     outcome = scan_tickers(tickers, cfg, _loader(args), progress)
-    print("\r" + " " * 30 + "\r", end="", file=sys.stderr)
+    print("\r" + " " * 40 + "\r", end="", file=sys.stderr)
     items, errors = outcome.items, outcome.errors
     if args.plot:
         from monea.reporting.plot import plot_analysis
@@ -208,8 +209,11 @@ def run_analysis(args: argparse.Namespace) -> int:
     results, exit_code = [], 0
     for ticker in args.tickers:
         try:
+            from monea.services import load_benchmarks
+
             df, report = _loader(args)(ticker, cfg.data.period, cfg.data.interval)
-            a = analyze(df, cfg, ticker=ticker, data_report=report)
+            bench, _ = load_benchmarks([ticker], cfg, _loader(args))
+            a = analyze(df, cfg, ticker=ticker, data_report=report, benchmarks=bench)
         except MoneaError as exc:
             log.error("analysis failed", extra={"ctx": {"ticker": ticker, "error": str(exc)}})
             print(f"[{ticker}] error: {exc}", file=sys.stderr)

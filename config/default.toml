@@ -38,6 +38,7 @@ momentum = 0.20
 harmonic = 0.15
 volume = 0.10
 mean_reversion = 0.10
+relative = 0.0             # shown but not scored until calibrated (Phase 8.3)
 
 [risk]
 atr_period = 14
@@ -68,3 +69,14 @@ wf_test_bars = 125
 mc_runs = 1000
 seed = 7
 risk_free_rate = 0.0        # annual
+
+[relative]
+enabled = true
+market = "SPY"              # local indices are used for .DE, .MI, .PA, .L, ... listings
+window = 252                # bars in the rolling regression
+min_obs = 120
+reselect_every = 63         # bars between automatic sector re-selection
+z_threshold = 1.0           # |z| of the 20-bar residual needed to count as evidence
+
+[relative.sector_map]       # optional: fix a ticker's sector ETF instead of choosing it from the data
+# PANW = "XLK"

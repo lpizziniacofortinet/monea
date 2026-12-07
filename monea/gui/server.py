@@ -154,7 +154,10 @@ class App:
         cfg = self._cfg(job.params)
 
         def progress(k: int, n: int, t: str) -> None:
-            job.step, job.total, job.progress = k - 1, n, f"Analysing {t} ({k} of {n})"
+            if k == 0:
+                job.step, job.total, job.progress = 0, n, f"Loading market and sector data: {t}"
+            else:
+                job.step, job.total, job.progress = k - 1, n, f"Analysing {t} ({k} of {n})"
 
         out = scan_tickers(job.params["tickers"], cfg, self.loader, progress)
         job.step = job.total

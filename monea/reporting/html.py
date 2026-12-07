@@ -64,6 +64,21 @@ def _evidence(e) -> dict[str, Any]:
             "strength": _num(e.strength, 2), "detail": e.detail}
 
 
+def _relative_payload(a: Analysis, times: list[int], start: int) -> dict[str, Any]:
+    r = a.relative
+    if r is None:
+        return {"available": False, "note": a.relative_note or "no benchmark data"}
+    path = r.resid_path.iloc[start:]
+    base = 1 + float(path.iloc[0]) if len(path) else 1.0
+    return {
+        "available": True, "market": r.market, "sector": r.sector, "sectorNote": r.sector_note,
+        "betaMarket": _num(r.beta_market, 2), "betaSector": _num(r.beta_sector, 2), "r2": _num(r.r2, 3),
+        "r5": _num(r.resid_5), "r20": _num(r.resid_20), "r60": _num(r.resid_60), "z20": _num(r.z_20, 2),
+        "idioVol": _num(r.idio_vol, 3), "summary": r.sentence(a.ticker or "the stock"),
+        "path": [[t, round(((1 + float(v)) / base - 1) * 100, 3)] for t, v in zip(times, path, strict=False)],
+    }
+
+
 def item_payload(item: ScanItem, cfg: MoneaConfig) -> dict[str, Any]:
     """Everything the page needs for one ticker, JSON-safe."""
     a, full = item.analysis, item.df
@@ -100,6 +115,7 @@ def item_payload(item: ScanItem, cfg: MoneaConfig) -> dict[str, Any]:
             "supporting": [_evidence(e) for e in s.supporting],
             "conflicting": [_evidence(e) for e in s.conflicting],
             "neutral": [_evidence(e) for e in s.neutral],
+            "informational": [_evidence(e) for e in s.informational],
         },
         "regime": {"trend": a.regime.trend, "volatility": a.regime.volatility, "label": a.regime.label,
                    "reasons": a.regime.reasons},
@@ -124,6 +140,7 @@ def item_payload(item: ScanItem, cfg: MoneaConfig) -> dict[str, Any]:
             "direction": a.risk.direction, "entry": _num(a.risk.entry), "stop": _num(a.risk.stop),
             "target": _num(a.risk.target), "rewardRisk": _num(a.risk.reward_risk, 2),
             "stopBasis": a.risk.stop_basis, "targetBasis": a.risk.target_basis},
+        "relative": _relative_payload(a, times, start),
         "indicators": {k: _num(v) for k, v in a.indicators.items()},
         "atr": _num(a.atr),
         "warnings": a.warnings + ([f"data: {i}" for i in a.data_report.issues] if a.data_report else []),
