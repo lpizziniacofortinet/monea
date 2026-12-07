@@ -71,6 +71,20 @@ them through `validate_ohlcv`. Every repair is written to the report's
 | missing volume | set to 0 (some indices have none) |
 | empty download / API error | a clear error message, exit code 1, no traceback |
 
+**Downloads are cached** in `~/.monea/cache` (or `$MONEA_HOME/cache`), so a second scan
+of the same watchlist makes no network calls:
+
+| Situation | What happens |
+|---|---|
+| Last download less than 6 hours old (15 minutes for hourly bars) | served from disk |
+| Older than that | only the last month of bars is downloaded and merged |
+| Overlapping closes changed (a dividend or split re-adjusted history) | the whole history is downloaded again |
+| Full history older than a week, or a longer period requested | the whole history is downloaded again |
+| Cache file damaged | ignored and replaced |
+
+`--no-cache` skips it for one run, `[data] cache = false` turns it off, and
+`monea cache info` / `monea cache clear` inspect or empty it. Demo data is never cached.
+
 All prices are split- and dividend-adjusted (`auto_adjust=True`), so
 indicators, swings and levels are measured on the same scale. Supported bar
 sizes are `1h`, `4h` (built from 1h bars), `1d` and `1wk`.

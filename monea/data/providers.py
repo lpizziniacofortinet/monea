@@ -65,12 +65,21 @@ def load_ohlcv(
     period: str = "2y",
     interval: str = "1d",
     provider: DataProvider | None = None,
+    cache: bool = True,
 ) -> tuple[pd.DataFrame, ValidationReport]:
-    """Download, validate and (if needed) resample OHLCV data."""
+    """Download (through the on-disk cache unless ``cache=False``), validate and resample OHLCV data.
+
+    An explicit ``provider`` is used as given, without the cache.
+    """
     if interval not in SUPPORTED_INTERVALS:
         raise ValueError(f"Unsupported interval {interval!r}; use one of {list(SUPPORTED_INTERVALS)}")
     native, rule = SUPPORTED_INTERVALS[interval]
-    provider = provider or YFinanceProvider()
+    if provider is None:
+        provider = YFinanceProvider()
+        if cache:
+            from monea.data.cache import CachedProvider, cache_dir
+
+            provider = CachedProvider(provider, cache_dir())
     log.info("fetching data", extra={"ctx": {"ticker": ticker, "period": period, "interval": interval}})
     raw = provider.fetch(ticker, period, native)
     df, report = validate_ohlcv(raw, ticker=ticker)

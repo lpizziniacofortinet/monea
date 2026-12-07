@@ -54,8 +54,9 @@ PERIODS = ["6mo", "1y", "2y", "5y", "10y", "max"]
 
 
 def store_path() -> Path:
-    base = os.environ.get("MONEA_HOME")
-    return Path(base) if base else Path.home() / ".monea"
+    from monea.paths import monea_home
+
+    return monea_home()
 
 
 class Store:

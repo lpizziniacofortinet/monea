@@ -18,6 +18,7 @@ from typing import Any, Literal
 class DataConfig:
     period: str = "2y"
     interval: Literal["1h", "4h", "1d", "1wk"] = "1d"
+    cache: bool = True  # keep downloads in <monea home>/cache (see monea.data.cache)
 
 
 @dataclass(frozen=True)

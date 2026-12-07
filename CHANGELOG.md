@@ -6,6 +6,14 @@ All notable changes to Monea. The format follows
 
 ## [Unreleased]
 
+### Added
+- On-disk data cache (`~/.monea/cache`): fresh data served without network calls,
+  incremental refresh, full re-download when adjusted history changes or weekly;
+  `--no-cache`, `[data] cache = false`, `monea cache info|clear`.
+
+### Changed
+- CI cancels superseded runs on pull requests only; every commit on `main` runs to the end.
+
 ## [0.5.0] - 2026-12-07
 
 ### Added
