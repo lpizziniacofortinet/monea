@@ -532,8 +532,12 @@ footer a { color: inherit; }
   function toggle(ticker) {
     state.open = state.open === ticker ? null : ticker;
     if (!state.open) destroyChart();
-    history.replaceState(null, "", state.open ? "#" + encodeURIComponent(state.open) : location.pathname + location.search);
     render();
+    // Remember the open ticker in the address bar when the browser allows it. Sandboxed
+    // viewers (iframes with srcdoc, mail and chat previews) forbid it; the page works without.
+    try {
+      history.replaceState(null, "", state.open ? "#" + encodeURIComponent(state.open) : location.pathname + location.search);
+    } catch (_) { /* no address bar to update */ }
     const btn = document.querySelector(`tr.row[data-ticker="${CSS.escape(ticker)}"] .tk`);
     if (btn) btn.focus({ preventScroll: true });
   }
@@ -557,7 +561,8 @@ footer a { color: inherit; }
   }));
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => render());
 
-  const fromHash = decodeURIComponent(location.hash.slice(1));
+  let fromHash = "";
+  try { fromHash = decodeURIComponent(location.hash.slice(1)); } catch (_) { /* malformed #fragment: ignore */ }
   if (fromHash && items.some((i) => i.ticker === fromHash)) state.open = fromHash;
   else if (items.length === 1) state.open = items[0].ticker;
   render();
