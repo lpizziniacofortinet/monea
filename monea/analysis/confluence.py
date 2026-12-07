@@ -49,6 +49,8 @@ class Signal:
     reasons: list[str] = field(default_factory=list)
     bullish_score: float = 0.0  # weighted bullish evidence (0..100)
     bearish_score: float = 0.0  # weighted bearish evidence (0..100); score = bullish - bearish
+    # Evidence from categories with weight 0: shown, never scored or counted (e.g. not yet calibrated).
+    informational: list[Evidence] = field(default_factory=list)
 
 
 def score_evidence(
@@ -59,10 +61,13 @@ def score_evidence(
     min_reward_risk: float,
 ) -> Signal:
     weights = cfg.weights
-    by_cat: dict[str, list[Evidence]] = {}
     for ev in evidence:
         if ev.category not in weights:
             raise ValueError(f"No weight configured for category {ev.category!r}")
+    informational = [e for e in evidence if weights[e.category] <= 0]
+    evidence = [e for e in evidence if weights[e.category] > 0]
+    by_cat: dict[str, list[Evidence]] = {}
+    for ev in evidence:
         by_cat.setdefault(ev.category, []).append(ev)
 
     cat_scores = {
@@ -81,7 +86,7 @@ def score_evidence(
 
     bull, bear = side(1), side(-1)
 
-    core = {c: w for c, w in weights.items() if c not in OPPORTUNISTIC}
+    core = {c: w for c, w in weights.items() if c not in OPPORTUNISTIC and w > 0}
     core_total = sum(core.values())
     coverage = sum(w for c, w in core.items() if c in by_cat) / core_total if core_total else 0.0
 
@@ -119,5 +124,5 @@ def score_evidence(
         reasons.append("Not actionable: " + "; ".join(blockers))
     return Signal(
         direction, score, coverage, actionable, verdict, supporting, conflicting, neutral,
-        cat_scores, reasons, bull, bear,
+        cat_scores, reasons, bull, bear, informational,
     )

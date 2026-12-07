@@ -138,7 +138,7 @@ with their exact Fibonacci ratios, and a risk reference.
 | `monea.indicators` | RSI (Wilder), MACD, SMA/EMA, ATR (Wilder), ADX/DMI, Bollinger, OBV, relative volume. Pure pandas/NumPy. |
 | `monea.patterns.swing` | Causal ZigZag on High/Low with ATR- or %-based reversal threshold. Each swing records the bar at which it was confirmed. |
 | `monea.patterns.harmonic` | Gartley, Bat, Butterfly, Crab per Carney's ratios; independent per-ratio tolerance; leg-direction checks; PRZ; quality score; completed / active / potential status. |
-| `monea.market` | HH/HL/LH/LL, BOS and CHoCH, clustered support/resistance, trend x volatility regime with reasons. |
+| `monea.market` | HH/HL/LH/LL, BOS and CHoCH, clustered support/resistance, trend x volatility regime with reasons, relative strength vs market and sector. |
 | `monea.analysis` | Weighted, category-averaged confluence score; supporting / conflicting evidence; structure-based risk/reward. |
 | `monea.backtesting` | Bar-by-bar engine (next-open fills, stop-first, gaps, costs, slippage, sizing), metrics, train/validation/test, walk-forward, Monte Carlo, look-ahead checker; confluence and harmonic strategies. |
 | `monea.reporting` | Text, JSON, candlestick/volume/RSI/MACD charts, backtest charts and the self-contained HTML watchlist dashboard (bundles TradingView Lightweight Charts, Apache-2.0). |

@@ -132,7 +132,7 @@ tr.detail > td { padding: 0; border-top: 1px solid var(--rule-soft); }
 @media (prefers-reduced-motion: reduce) { .detail-inner { animation: none; } .tk .caret { transition: none; } }
 .chartbox { padding: 16px 8px 8px 16px; border-right: 1px solid var(--rule-soft); }
 .chartbox > .sticky { position: sticky; top: 12px; }
-.chart { height: 520px; }
+.chart { height: 580px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--ink-2); padding: 0 4px 8px; }
 .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
 .side { padding: 18px 20px 20px; font-size: 14px; }
@@ -172,7 +172,7 @@ footer a { color: inherit; }
   .wrap { padding: 20px 12px 32px; }
   header.top { grid-template-columns: 1fr; }
   .meta { text-align: left; }
-  .col-pat, .col-rr, .col-20 { display: none; }
+  .col-pat, .col-rr, .col-20, .col-rel { display: none; }
   .col-1 { display: none; }
   table { table-layout: fixed; }
   th.col-tk { width: 36%; }
@@ -216,6 +216,7 @@ footer a { color: inherit; }
           <th class="num col-last" data-key="close"><button>Last</button></th>
           <th class="num col-1" data-key="change1"><button>1 day</button></th>
           <th class="num col-20" data-key="change20"><button>20 days</button></th>
+          <th class="num col-rel" data-key="rel"><button title="20-bar return beyond what the market and sector implied">vs market</button></th>
           <th class="col-spark">Last 60 bars</th>
           <th data-key="score" aria-sort="descending"><button title="Bearish ← 0 → bullish; ticks mark the actionable threshold">Confluence score</button></th>
           <th class="col-regime" data-key="regime"><button>Regime</button></th>
@@ -303,6 +304,7 @@ footer a { color: inherit; }
     regime: (i) => i.regime.label,
     patterns: (i) => (i.patterns[0] ? i.patterns[0].quality : -1),
     rr: (i) => i.rr,
+    rel: (i) => (i.relative.available ? i.relative.r20 : null),
   };
 
   function sorted() {
@@ -363,7 +365,7 @@ footer a { color: inherit; }
     const rows = sorted();
     const tb = $("#rows");
     if (!rows.length) {
-      tb.innerHTML = `<tr><td colspan="9" class="empty">${items.length ? "No tickers match this filter." : "Nothing to show yet: run <code>monea scan TICKER …</code> with at least one ticker that has data."}</td></tr>`;
+      tb.innerHTML = `<tr><td colspan="10" class="empty">${items.length ? "No tickers match this filter." : "Nothing to show yet: run <code>monea scan TICKER …</code> with at least one ticker that has data."}</td></tr>`;
       return;
     }
     tb.innerHTML = rows.map((i) => `
@@ -372,12 +374,13 @@ footer a { color: inherit; }
         <td class="num">${fmt(i.close)}</td>
         <td class="num col-1 ${tone(i.change1)}">${pct(i.change1)}</td>
         <td class="num col-20 ${tone(i.change20)}">${pct(i.change20)}</td>
+        <td class="num col-rel ${i.relative.available ? tone(i.relative.r20) : ""}" title="${i.relative.available ? esc(i.relative.summary) : esc(i.relative.note)}">${i.relative.available ? pct(i.relative.r20) + (i.relative.z20 != null ? `<div class="muted small">z ${i.relative.z20 > 0 ? "+" : ""}${fmt(i.relative.z20, 1)}</div>` : "") : '<span class="muted">n/a</span>'}</td>
         <td class="col-spark">${spark(i.spark)}</td>
         <td>${gauge(i.signal)}</td>
         <td class="col-regime">${regimeText(i.regime)}</td>
         <td class="col-pat">${patternText(i.patterns)}</td>
         <td class="num col-rr">${i.rr == null ? '<span class="muted">n/a</span>' : fmt(i.rr) }</td>
-      </tr>${state.open === i.ticker ? `<tr class="detail" id="d-${esc(i.ticker)}"><td colspan="9"></td></tr>` : ""}`).join("");
+      </tr>${state.open === i.ticker ? `<tr class="detail" id="d-${esc(i.ticker)}"><td colspan="10"></td></tr>` : ""}`).join("");
     if (state.open) {
       const it = items.find((x) => x.ticker === state.open);
       const cell = tb.querySelector("tr.detail > td");
@@ -393,6 +396,18 @@ footer a { color: inherit; }
     if (!list.length) return `<p class="muted">${empty}</p>`;
     return `<ul>${list.map((e) => `<li class="ev"><span class="dot" style="background:${e.direction > 0 ? "var(--bull)" : e.direction < 0 ? "var(--bear)" : "var(--ink-3)"}"></span>
       <div><div class="name">${esc(e.name)} <span class="muted small">${esc(e.category.replace("_", " "))}</span></div><div class="why">${esc(e.detail)}</div></div></li>`).join("")}</ul>`;
+  }
+
+  function relSection(r) {
+    if (!r.available) return `<p class="muted">Not available: ${esc(r.note)}.</p>`;
+    return `<p>${esc(r.summary)}</p>
+      <dl class="kv">
+        <dt>Beyond the benchmarks, 5 bars</dt><dd class="${tone(r.r5)}">${pct(r.r5)}</dd>
+        <dt>20 bars</dt><dd class="${tone(r.r20)}">${pct(r.r20)}</dd>
+        <dt>60 bars</dt><dd class="${tone(r.r60)}">${pct(r.r60)}</dd>
+        <dt>Stock-specific volatility</dt><dd>${fmt((r.idioVol || 0) * 100, 0)}% a year</dd>
+      </dl>
+      <p class="small muted">Sector benchmark: ${esc(r.sector || "none")}; ${esc(r.sectorNote)}. Shown for context; it does not change the score until calibration has measured it.</p>`;
   }
 
   function headline(s) {
@@ -415,6 +430,7 @@ footer a { color: inherit; }
           <span><i style="background:var(--support)"></i>Support</span>
           <span><i style="background:var(--resist)"></i>Resistance</span>
           ${risk ? `<span><i style="background:var(--bear)"></i>Stop</span><span><i style="background:var(--bull)"></i>Target</span>` : ""}
+          ${it.relative.available ? `<span><i style="background:var(--ink-2)"></i>Bottom pane: return beyond the market, %</span>` : ""}
         </div>
         <div class="chart" role="img" aria-label="Candlestick chart for ${esc(it.ticker)} with volume and RSI"></div>
       </div></div>
@@ -431,6 +447,9 @@ footer a { color: inherit; }
         <h3>Regime and structure</h3>
         <p>${esc(REGIME[it.regime.trend] || it.regime.trend)}, ${esc(it.regime.volatility)} volatility. Structure ${esc(it.structure.trend)}${it.structure.lastEvent ? `; last ${esc(it.structure.lastEvent.direction)} ${esc(it.structure.lastEvent.kind)} at ${fmt(it.structure.lastEvent.level)}` : ""}.</p>
         ${it.regime.reasons.map((r) => `<p class="small muted">${esc(r)}</p>`).join("")}
+
+        <h3>Relative to the market</h3>
+        ${relSection(it.relative)}
 
         ${risk ? `<h3>Risk reference</h3><dl class="kv">
           <dt>Entry</dt><dd>${fmt(risk.entry)}</dd>
@@ -520,8 +539,15 @@ footer a { color: inherit; }
     const r = chart.addSeries(LWC.LineSeries, { color: patternCol, lineWidth: 1.5, priceLineVisible: false, lastValueVisible: true }, 2);
     r.setData(c.rsi.map(([t, v]) => ({ time: t, value: v })));
     [70, 30].forEach((y) => r.createPriceLine({ price: y, color: css("--ink-3"), lineWidth: 1, lineStyle: LWC.LineStyle.Dashed, axisLabelVisible: false }));
+    if (it.relative.available && it.relative.path.length) {
+      const rel = chart.addSeries(LWC.LineSeries, { color: css("--ink-2"), lineWidth: 1.5, priceLineVisible: false,
+        lastValueVisible: true, priceFormat: { type: "custom", formatter: (v) => (v > 0 ? "+" : "") + v.toFixed(1) + "%" } }, 3);
+      rel.setData(it.relative.path.map(([t, v]) => ({ time: t, value: v })));
+      rel.createPriceLine({ price: 0, color: css("--ink-3"), lineWidth: 1, lineStyle: LWC.LineStyle.Dotted, axisLabelVisible: false });
+    }
     const panes = chart.panes();
-    if (panes.length === 3) { panes[0].setStretchFactor(5); panes[1].setStretchFactor(1.2); panes[2].setStretchFactor(1.6); }
+    const factors = [5, 1.2, 1.6, 1.6];
+    panes.forEach((p, k) => p.setStretchFactor(factors[k] || 1));
     chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, c.candles.length - 160), to: c.candles.length + 6 });
   }
 

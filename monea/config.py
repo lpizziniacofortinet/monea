@@ -70,6 +70,8 @@ class ScoringConfig:
             "harmonic": 0.15,
             "volume": 0.10,
             "mean_reversion": 0.10,
+            # Weight 0: shown, but not scored until calibration (Phase 8.3) measures it.
+            "relative": 0.0,
         }
     )
     # |score| (0-100) needed before a directional bias is considered actionable.
@@ -90,6 +92,29 @@ class RiskConfig:
     min_reward_risk: float = 1.5
     level_tolerance_atr: float = 0.5
     level_lookback_bars: int = 250  # only swings this recent form support/resistance
+
+
+SPDR_SECTORS = ("XLB", "XLC", "XLE", "XLF", "XLI", "XLK", "XLP", "XLRE", "XLU", "XLV", "XLY")
+EXCHANGE_MARKETS = {
+    ".DE": "^GDAXI", ".MI": "FTSEMIB.MI", ".PA": "^FCHI", ".L": "^FTSE", ".MC": "^IBEX",
+    ".AS": "^AEX", ".SW": "^SSMI", ".TO": "^GSPTSE", ".HK": "^HSI", ".T": "^N225",
+}
+
+
+@dataclass(frozen=True)
+class RelativeConfig:
+    """Relative strength: how much of a stock's move its market and sector explain (Phase 8.1)."""
+
+    enabled: bool = True
+    market: str = "SPY"
+    # Candidate sector ETFs for US tickers; the best fit is picked from the data.
+    sectors: tuple[str, ...] = SPDR_SECTORS
+    sector_map: dict[str, str] = field(default_factory=dict)  # e.g. {"PANW": "XLK"}
+    exchange_markets: dict[str, str] = field(default_factory=lambda: dict(EXCHANGE_MARKETS))
+    window: int = 252  # bars in the rolling regression
+    min_obs: int = 120  # fewer usable bars -> not computed
+    reselect_every: int = 63  # bars between automatic sector re-selection
+    z_threshold: float = 1.0  # |z| of the 20-bar residual needed to count as evidence
 
 
 @dataclass(frozen=True)
@@ -126,6 +151,7 @@ class MoneaConfig:
     regime: RegimeConfig = field(default_factory=RegimeConfig)
     scoring: ScoringConfig = field(default_factory=ScoringConfig)
     risk: RiskConfig = field(default_factory=RiskConfig)
+    relative: RelativeConfig = field(default_factory=RelativeConfig)
     backtest: BacktestConfig = field(default_factory=BacktestConfig)
 
 

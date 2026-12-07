@@ -10,6 +10,14 @@ All notable changes to Monea. The format follows
 - On-disk data cache (`~/.monea/cache`): fresh data served without network calls,
   incremental refresh, full re-download when adjusted history changes or weekly;
   `--no-cache`, `[data] cache = false`, `monea cache info|clear`.
+- Relative strength (Phase 8.1): causal rolling regression of each stock on its market
+  (local index for non-US listings) and the best-fitting SPDR sector ETF; betas, R²,
+  return beyond the benchmarks over 5/20/60 bars with a z-score, stock-specific
+  volatility. Shown in the report, a dashboard column, the detail panel and a chart pane.
+  New `relative` evidence category with weight 0 (shown, not scored) until calibrated;
+  `[relative]` config section.
+- Demo prices now share a market factor and sector factors, so betas and correlations
+  in demo mode are realistic.
 
 ### Changed
 - CI cancels superseded runs on pull requests only; every commit on `main` runs to the end.

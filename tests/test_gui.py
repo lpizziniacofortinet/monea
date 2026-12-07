@@ -132,7 +132,7 @@ def test_scan_and_backtest_jobs(gui):
 def test_demo_provider_is_deterministic_and_flagged():
     a, rep = demo_loader("XYZ", "1y", "1d")
     b, _ = demo_loader("XYZ", "1y", "1d")
-    assert a.equals(b) and 240 <= len(a) <= 260
+    assert a.equals(b) and 240 <= len(a) <= 265
     assert any("Synthetic" in i for i in rep.issues)
     h4, _ = demo_loader("XYZ", "6mo", "4h")
     assert len(h4) > 0

@@ -20,6 +20,35 @@ def _clean(v: Any) -> Any:
     return v
 
 
+def _relative_dict(a: Analysis) -> dict[str, Any]:
+    r = a.relative
+    if r is None:
+        return {"available": False, "note": a.relative_note}
+    return {
+        "available": True, "market": r.market, "sector": r.sector, "sector_note": r.sector_note,
+        "beta_market": _clean(r.beta_market), "beta_sector": _clean(r.beta_sector), "r2": _clean(r.r2),
+        "residual_1": _clean(r.resid_1), "residual_5": _clean(r.resid_5), "residual_20": _clean(r.resid_20),
+        "residual_60": _clean(r.resid_60), "z_20": _clean(r.z_20), "idio_vol": _clean(r.idio_vol),
+        "n_obs": r.n_obs, "summary": r.sentence(a.ticker or "the stock"),
+    }
+
+
+def _relative_lines(a: Analysis) -> list[str]:
+    r = a.relative
+    if r is None:
+        return ["", "## Relative strength", f"- Not available: {a.relative_note or 'no benchmark data'}"]
+
+    def pc(v: float | None) -> str:
+        return "n/a" if v is None else f"{v:+.1%}"
+
+    return ["", "## Relative strength (vs market and sector)",
+            f"- {r.sentence(a.ticker or 'The stock')}",
+            f"- Sector benchmark: {r.sector or 'none'}; {r.sector_note}",
+            f"- Beyond what the benchmarks implied: 5 bars {pc(r.resid_5)}, 20 bars {pc(r.resid_20)}, "
+            f"60 bars {pc(r.resid_60)}; stock-specific volatility {r.idio_vol:.0%} a year",
+            "- Shown for context; not part of the score until calibration measures it"]
+
+
 def to_dict(a: Analysis) -> dict[str, Any]:
     s = a.signal
     return {
@@ -39,6 +68,7 @@ def to_dict(a: Analysis) -> dict[str, Any]:
             "supporting": [vars(e) for e in s.supporting],
             "conflicting": [vars(e) for e in s.conflicting],
             "neutral": [vars(e) for e in s.neutral],
+            "informational": [vars(e) for e in s.informational],
             "reasons": s.reasons,
         },
         "regime": {
@@ -49,6 +79,7 @@ def to_dict(a: Analysis) -> dict[str, Any]:
             "atr_percentile": _clean(a.regime.atr_percentile),
             "reasons": a.regime.reasons,
         },
+        "relative": _relative_dict(a),
         "structure": {
             "trend": a.structure.trend,
             "reasons": a.structure.reasons,
@@ -125,9 +156,10 @@ def to_text(a: Analysis) -> str:
     lines += [f"- {r}" for r in s.reasons]
     lines += ["", f"## Regime: {a.regime.label}"] + [f"- {r}" for r in a.regime.reasons]
     lines += ["", f"## Structure: {a.structure.trend}"] + [f"- {r}" for r in a.structure.reasons]
+    lines += _relative_lines(a)
     lines += ["", "## Evidence"]
     for title, group in (("Supporting", s.supporting), ("Conflicting", s.conflicting),
-                         ("Neutral", s.neutral)):
+                         ("Neutral", s.neutral), ("Shown, not scored (weight 0)", s.informational)):
         if group:
             lines.append(f"{title}:")
             lines += [f"- [{e.category}] {e.name}: {e.detail}" for e in group]

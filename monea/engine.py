@@ -36,6 +36,7 @@ from monea.market import (
     regime_inputs,
     structure_snapshot,
 )
+from monea.market.relative import RelativeSeries, RelativeStrength, benchmarks_for, compute_relative, snapshot
 from monea.patterns import HarmonicPattern, SwingResult, detect_swings, find_harmonic_patterns
 
 log = logging.getLogger(__name__)
@@ -63,6 +64,8 @@ class Analysis:
     risk: RiskPlan | None
     data_report: ValidationReport | None = None
     warnings: list[str] = field(default_factory=list)
+    relative: RelativeStrength | None = None  # Phase 8.1
+    relative_note: str | None = None  # why relative strength is missing, if it is
 
 
 @dataclass
@@ -75,9 +78,41 @@ class AnalysisContext:
     swings: SwingResult
     events: list[StructureEvent]
     regime: RegimeInputs
+    relative: RelativeSeries | None = None
+    relative_note: str | None = None
 
 
-def build_context(df: pd.DataFrame, config: MoneaConfig | None = None) -> AnalysisContext:
+def _relative_context(
+    df: pd.DataFrame, cfg: MoneaConfig, ticker: str, benchmarks: dict[str, pd.Series] | None
+) -> tuple[RelativeSeries | None, str | None]:
+    if not cfg.relative.enabled:
+        return None, "relative strength is turned off"
+    if not ticker:
+        return None, None
+    plan = benchmarks_for(ticker, cfg.relative)
+    if plan.market is None:
+        return None, f"not computed: {plan.sector_reason}"
+    if benchmarks is None:
+        return None, None
+    market = benchmarks.get(plan.market)
+    if market is None or market.empty:
+        return None, f"market benchmark {plan.market} unavailable"
+    sectors = {s: benchmarks[s] for s in plan.sectors if s in benchmarks and not benchmarks[s].empty}
+    from monea.backtesting.metrics import periods_per_year
+
+    rs = compute_relative(df["Close"], market, sectors, cfg.relative, plan.market,
+                          plan.sector_reason if not (plan.sectors and not sectors) else "sector ETFs unavailable",
+                          periods_per_year(df.index))
+    return rs, None
+
+
+def build_context(
+    df: pd.DataFrame,
+    config: MoneaConfig | None = None,
+    ticker: str = "",
+    benchmarks: dict[str, pd.Series] | None = None,
+) -> AnalysisContext:
+    """Compute every causal series once. ``benchmarks`` maps symbols (e.g. SPY, XLK) to close prices."""
     cfg = config or MoneaConfig()
     close = df["Close"]
     m = macd(close)
@@ -111,8 +146,10 @@ def build_context(df: pd.DataFrame, config: MoneaConfig | None = None) -> Analys
         index=df.index,
     )
     swings = detect_swings(df, cfg.swing)
+    rel, rel_note = _relative_context(df, cfg, ticker, benchmarks)
     return AnalysisContext(
-        df, cfg, series, swings, detect_structure_events(df, swings), regime_inputs(df, cfg.regime)
+        df, cfg, series, swings, detect_structure_events(df, swings), regime_inputs(df, cfg.regime),
+        rel, rel_note,
     )
 
 
@@ -131,6 +168,8 @@ def _collect_evidence(
     regime: Regime,
     structure: MarketStructure,
     patterns: list[HarmonicPattern],
+    relative: RelativeStrength | None = None,
+    z_threshold: float = 1.0,
 ) -> list[Evidence]:
     ev: list[Evidence] = []
     c = ind["close"]
@@ -215,6 +254,15 @@ def _collect_evidence(
         ev.append(Evidence("harmonic", p.label, d, p.quality / 100,
                            f"{p.status} {p.label}, quality {p.quality:.0f}, "
                            f"PRZ {p.prz.low:.2f}-{p.prz.high:.2f}"))
+
+    # --- relative strength (weight 0 until calibrated) ----------------------
+    if relative is not None and relative.resid_20 is not None and relative.z_20 is not None:
+        z = relative.z_20
+        d = int(np.sign(relative.resid_20)) if abs(z) >= z_threshold else 0
+        ev.append(Evidence("relative", "Relative strength vs market", d, float(min(1.0, abs(z) / 2)),
+                           f"20-bar return {relative.resid_20:+.1%} beyond what {relative.market}"
+                           + (f" and {relative.sector}" if relative.sector else "")
+                           + f" implied (z {z:+.1f})"))
     return ev
 
 
@@ -223,11 +271,12 @@ def analyze(
     config: MoneaConfig | None = None,
     ticker: str = "",
     data_report: ValidationReport | None = None,
+    benchmarks: dict[str, pd.Series] | None = None,
 ) -> Analysis:
-    """Analyse ``df`` as of its last bar."""
+    """Analyse ``df`` as of its last bar. Pass ``benchmarks`` (symbol -> close) for relative strength."""
     if len(df) < MIN_BARS:
         raise InsufficientDataError(f"Need at least {MIN_BARS} bars, got {len(df)}")
-    ctx = build_context(df, config)
+    ctx = build_context(df, config, ticker, benchmarks)
     return analyze_at(ctx, len(df) - 1, ticker=ticker, data_report=data_report)
 
 
@@ -278,7 +327,11 @@ def analyze_at(
                 continue
         relevant.append(p)
 
-    evidence = _collect_evidence(view, ind, regime, structure, relevant)
+    relative = snapshot(ctx.relative, i) if ctx.relative is not None else None
+    relative_note = ctx.relative_note
+    if ctx.relative is not None and relative is None:
+        relative_note = f"not enough overlapping history with {ctx.relative.market} yet"
+    evidence = _collect_evidence(view, ind, regime, structure, relevant, relative, cfg.relative.z_threshold)
 
     def plan(direction: str) -> RiskPlan | None:
         pats = [p for p in relevant if p.direction == direction and p.status != "potential"]
@@ -310,4 +363,6 @@ def analyze_at(
         risk=risk,
         data_report=data_report,
         warnings=warnings,
+        relative=relative,
+        relative_note=relative_note,
     )

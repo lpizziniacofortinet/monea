@@ -26,7 +26,8 @@ the engine itself from synthetic data (`python docs/scripts/make_figures.py`).
 14. [Logging and errors](#14-logging-and-errors)
 15. [The watchlist dashboard](#15-the-watchlist-dashboard)
 16. [The browser interface](#16-the-browser-interface)
-17. [Glossary](#17-glossary)
+17. [Relative strength: is it the stock, or the market?](#17-relative-strength-is-it-the-stock-or-the-market)
+18. [Glossary](#18-glossary)
 
 ---
 
@@ -533,7 +534,51 @@ ticker always gets the same series, with trending and ranging phases so every
 part of the engine has something to find. Names may match real companies, so
 every output in demo mode says the prices are synthetic.
 
-## 17. Glossary
+## 17. Relative strength: is it the stock, or the market?
+
+A stock that fell 3% on a day the market fell 4% held up well; one that rose 2% while
+its sector rose 5% lagged. Monea separates each stock's move into the part its market
+and sector explain and the part that is its own. This is the idea behind the
+statistical-arbitrage school of Robert Frey and colleagues, used here only to
+**describe**, not to trade.
+
+**The model.** For every bar, a regression over the previous 252 bars (never
+including the bar itself) explains the stock's daily return:
+
+```
+stock return = α + β_market × market return + β_sector × (sector return with the market part removed) + residual
+```
+
+* **Market:** SPY by default; for European and other listings the local index
+  (`.DE` → DAX, `.MI` → FTSE MIB, `.PA` → CAC 40, …).
+* **Sector (US stocks):** whichever SPDR sector ETF best explains what the market
+  doesn't. It's chosen from past data and re-checked every quarter, or set it yourself
+  in the config (`[relative.sector_map]` with `PANW = "XLK"`).
+* **Residual:** the day's return minus what the betas predicted, with betas
+  estimated only from earlier bars. The stock's own drift (α) is kept in it on
+  purpose, so a stock that keeps outperforming shows positive relative strength
+  instead of being explained away.
+
+**What you see** (terminal report, dashboard column *vs market*, detail section,
+and the bottom pane of the chart):
+
+| Figure | Meaning |
+|---|---|
+| R² | Share of the stock's daily movement the market and sector explain |
+| β to market / sector | How strongly it follows each (1.3 = moves 1.3% per 1% of the benchmark) |
+| Beyond the benchmarks, 5 / 20 / 60 bars | Return over and above what the betas implied |
+| z (20 bars) | That 20-bar figure divided by its usual size: around ±2 is unusual |
+| Stock-specific volatility | Annualised size of the residual moves |
+
+**It doesn't change the score yet.** Relative strength is listed as evidence with
+**weight 0** (shown under *Shown, not scored*). Calibration (Phase 8.3) will measure
+whether it actually predicts anything; only then does it earn a weight. You can
+switch it on yourself with `[scoring.weights] relative = 0.15`.
+
+Benchmarks are downloaded once per scan (and cached). If one fails, the report says
+"relative strength not available" and everything else carries on.
+
+## 18. Glossary
 
 | Term | Meaning |
 |---|---|
@@ -555,3 +600,6 @@ every output in demo mode says the prices are synthetic.
 | **R multiple** | Trade P&L ÷ the amount risked (entry to stop) |
 | **Sharpe / Sortino** | Annualised mean return ÷ volatility (Sortino: ÷ downside volatility only) |
 | **Exposure** | Share of bars with an open position |
+| **Beta (β)** | How much a stock moves per 1% move of a benchmark |
+| **R²** | Share of a stock's movement a model explains (0–100%) |
+| **Residual / relative strength** | The part of a stock's return its market and sector don't explain |

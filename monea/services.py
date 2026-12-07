@@ -45,6 +45,36 @@ def rank_key(a: Analysis) -> tuple[int, float]:
     return (0 if a.signal.actionable else 1, -abs(a.signal.score))
 
 
+def load_benchmarks(
+    tickers: list[str],
+    cfg: MoneaConfig,
+    loader: Loader = load_ohlcv,
+    progress: Progress | None = None,
+) -> tuple[dict[str, pd.Series], dict[str, str]]:
+    """Close prices of every market index and sector ETF the tickers need (each loaded once)."""
+    from monea.market.relative import benchmarks_for
+
+    if not cfg.relative.enabled:
+        return {}, {}
+    needed: list[str] = []
+    for t in tickers:
+        plan = benchmarks_for(t, cfg.relative)
+        if plan.market:
+            needed += [plan.market, *plan.sectors]
+    needed = list(dict.fromkeys(needed))
+    closes, errors = {}, {}
+    for k, sym in enumerate(needed, 1):
+        if progress:
+            progress(k, len(needed), f"benchmark {sym}")
+        try:
+            df, _ = loader(sym, cfg.data.period, cfg.data.interval)
+            closes[sym] = df["Close"]
+        except MoneaError as exc:
+            errors[sym] = str(exc)
+            log.warning("benchmark unavailable", extra={"ctx": {"symbol": sym, "error": str(exc)}})
+    return closes, errors
+
+
 @dataclass
 class ScanOutcome:
     items: list[Any]  # monea.reporting.html.ScanItem, ranked
@@ -61,12 +91,15 @@ def scan_tickers(
     from monea.reporting.html import ScanItem
 
     items, errors = [], {}
+    bench, _ = load_benchmarks(tickers, cfg, loader,
+                               (lambda k, n, t: progress(0, len(tickers), f"{t} ({k} of {n})")) if progress else None)
     for k, ticker in enumerate(tickers, 1):
         if progress:
             progress(k, len(tickers), ticker)
         try:
             df, report = loader(ticker, cfg.data.period, cfg.data.interval)
-            items.append(ScanItem(ticker, df, analyze(df, cfg, ticker=ticker, data_report=report)))
+            items.append(ScanItem(ticker, df, analyze(df, cfg, ticker=ticker, data_report=report,
+                                                      benchmarks=bench)))
         except MoneaError as exc:
             log.error("scan failed", extra={"ctx": {"ticker": ticker, "error": str(exc)}})
             errors[ticker] = str(exc)
