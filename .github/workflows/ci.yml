@@ -31,6 +31,8 @@ jobs:
           monea --version
           monea scan --help > /dev/null
           monea backtest --help > /dev/null
+          monea gui --help > /dev/null
+          monea scan DEMO1 DEMO2 --demo --no-html
 
   package:
     runs-on: ubuntu-latest
@@ -46,3 +48,4 @@ jobs:
           grep -q "monea/reporting/assets/dashboard.html" files.txt
           grep -q "monea/reporting/assets/lightweight-charts.standalone.production.js" files.txt
           grep -q "monea/reporting/assets/LIGHTWEIGHT_CHARTS_LICENSE" files.txt
+          grep -q "monea/gui/assets/gui.html" files.txt

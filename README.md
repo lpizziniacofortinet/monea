@@ -3,7 +3,7 @@
 [![CI](https://github.com/lpizziniacofortinet/monea/actions/workflows/ci.yml/badge.svg)](https://github.com/lpizziniacofortinet/monea/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
-[![Changelog](https://img.shields.io/badge/changelog-0.4.0-informational)](CHANGELOG.md)
+[![Changelog](https://img.shields.io/badge/changelog-0.5.0-informational)](CHANGELOG.md)
 
 An explainable quantitative market analysis engine: harmonic patterns, market
 structure, regime classification, multi-indicator confluence and out-of-sample
@@ -21,8 +21,10 @@ backtesting, reported with the evidence behind every conclusion.
 git clone https://github.com/lpizziniacofortinet/monea.git && cd monea
 python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e ".[plot]"
-monea scan PANW CRWD FTNT NET ZS --open              # ranked watchlist dashboard in your browser
+monea gui                                            # browser interface: watchlists, scans, backtests
 ```
+
+No internet or just curious? Add `--demo` to any command to use invented, clearly labelled prices.
 
 **New here? Read [How Monea works](docs/HOW_IT_WORKS.md)**: the pipeline,
 the harmonic patterns, market structure, regimes, how the score is built,
@@ -39,6 +41,20 @@ monea --version
 ```
 
 ## Usage
+
+### Browser interface
+
+```bash
+monea gui            # opens http://127.0.0.1:8765 with a private link
+monea gui --demo     # same, with synthetic prices (offline)
+```
+
+Manage watchlists, run scans and see the ranked dashboard, and run backtests
+with their charts and reports, all without the command line. It only listens on
+your own computer and is protected by the private link it prints at start-up
+(details in [How Monea works](docs/HOW_IT_WORKS.md#16-the-browser-interface)).
+
+![Monea GUI](docs/images/gui_scan.png)
 
 ### Watchlist dashboard
 
@@ -125,6 +141,9 @@ with their exact Fibonacci ratios, and a risk reference.
 | `monea.analysis` | Weighted, category-averaged confluence score; supporting / conflicting evidence; structure-based risk/reward. |
 | `monea.backtesting` | Bar-by-bar engine (next-open fills, stop-first, gaps, costs, slippage, sizing), metrics, train/validation/test, walk-forward, Monte Carlo, look-ahead checker; confluence and harmonic strategies. |
 | `monea.reporting` | Text, JSON, candlestick/volume/RSI/MACD charts, backtest charts and the self-contained HTML watchlist dashboard (bundles TradingView Lightweight Charts, Apache-2.0). |
+| `monea.gui` | Local browser interface (`monea gui`): standard-library HTTP server on 127.0.0.1, watchlists, scan and backtest jobs. |
+| `monea.services` | Scan and backtest use cases shared by the CLI and the GUI. |
+| `monea.data.demo` | Deterministic synthetic prices for `--demo`. |
 | `monea.log`, `monea.exceptions` | Structured (key=value or JSON) logging; `MoneaError` hierarchy. |
 
 ### Look-ahead and repainting

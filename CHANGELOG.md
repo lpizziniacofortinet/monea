@@ -6,6 +6,19 @@ All notable changes to Monea. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07
+
+### Added
+- `monea gui`: a local browser interface for watchlists, scans (with the dashboard embedded)
+  and backtests (summary figures, equity chart, full report, pooled pattern statistics).
+  Standard library only; listens on 127.0.0.1 only; private start-up link exchanged for an
+  `HttpOnly; SameSite=Strict` cookie; API requires a custom header (CSRF), checks the `Host`
+  header (DNS rebinding), validates every input and runs one job at a time.
+  Watchlists are saved in `~/.monea/gui.json` (`$MONEA_HOME` to change).
+- `--demo` on every command: deterministic synthetic prices for offline use, labelled as
+  synthetic in the terminal, the report warnings, the dashboard banner and the GUI.
+- `monea.services`: scan and backtest use cases shared by the CLI and the GUI.
+
 ## [0.4.0] - 2026-12-07
 
 ### Added
@@ -72,7 +85,8 @@ Rebuild of the engine as the `monea` package. ([#7])
 Original single-file version (`patterns.py`): basic harmonic, moving-average-crossover and
 RSI detection with a BUY/SELL/HOLD vote. ([#1]-[#6])
 
-[Unreleased]: https://github.com/lpizziniacofortinet/monea/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/lpizziniacofortinet/monea/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/lpizziniacofortinet/monea/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/lpizziniacofortinet/monea/pull/9
 [0.3.0]: https://github.com/lpizziniacofortinet/monea/pull/8
 [0.2.0]: https://github.com/lpizziniacofortinet/monea/pull/7

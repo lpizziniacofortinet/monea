@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monea</title>
+<style>
+:root {
+  --ground: #edf1f5; --sheet: #ffffff; --ink: #1c2633; --ink-2: #4f5b6b; --ink-3: #7c8796;
+  --rule: #d6dde5; --rule-soft: #e7ecf1; --bull: #257de0; --bear: #e8641f; --bear-soft: #fbdccb;
+  --focus: #257de0; --field: #ffffff; color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #17202b; --sheet: #1e2935; --ink: #e8edf2; --ink-2: #b2bdc9; --ink-3: #8592a1;
+    --rule: #33414f; --rule-soft: #2a3643; --bull: #5aa2f0; --bear: #f5884a; --bear-soft: #5a3524;
+    --focus: #8fc1f7; --field: #17202b; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+header.bar { display: flex; align-items: center; gap: 28px; padding: 14px 24px; background: var(--sheet);
+  border-bottom: 1px solid var(--rule); position: sticky; top: 0; z-index: 2; }
+.brand { font-weight: 650; font-size: 19px; letter-spacing: -0.01em; }
+nav.tabs { display: flex; gap: 4px; }
+nav.tabs button { font: inherit; font-size: 14.5px; padding: 6px 14px; border-radius: 6px; border: 0;
+  background: transparent; color: var(--ink-2); cursor: pointer; }
+nav.tabs button[aria-selected="true"] { background: var(--ground); color: var(--ink); font-weight: 600; }
+.ver { margin-left: auto; color: var(--ink-3); font-size: 13px; }
+.badge { background: var(--bear-soft); color: var(--ink); border-radius: 999px; padding: 2px 10px; font-size: 12.5px; font-weight: 600; }
+
+main { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 0; min-height: calc(100vh - 58px); }
+aside.form { padding: 20px 20px 32px; border-right: 1px solid var(--rule); background: var(--sheet); }
+.out { padding: 20px 24px 40px; min-width: 0; }
+h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
+label { display: block; font-size: 13px; color: var(--ink-2); margin: 14px 0 4px; }
+select, input, textarea { font: inherit; font-size: 14px; width: 100%; padding: 7px 9px; border-radius: 6px;
+  border: 1px solid var(--rule); background: var(--field); color: var(--ink); }
+textarea { min-height: 150px; resize: vertical; text-transform: uppercase; line-height: 1.6; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.hint { font-size: 12.5px; color: var(--ink-3); margin: 4px 0 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+button.btn { font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--rule); background: transparent; color: var(--ink); }
+button.primary { background: var(--ink); color: var(--sheet); border-color: var(--ink); font-weight: 600; }
+button:disabled { opacity: .5; cursor: progress; }
+.linkish { all: unset; cursor: pointer; color: var(--ink-2); font-size: 13px; text-decoration: underline; text-underline-offset: 2px; }
+.linkish:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.wl-tools { display: flex; gap: 12px; margin-top: 6px; }
+
+.status { min-height: 22px; font-size: 14px; color: var(--ink-2); margin: 0 0 10px; display: flex; align-items: center; gap: 12px; }
+.status.err { color: var(--bear); }
+.meter { flex: 0 0 160px; height: 6px; border-radius: 3px; background: var(--rule-soft); overflow: hidden; }
+.meter span { display: block; height: 100%; background: var(--bull); width: 0; transition: width .3s ease; }
+@media (prefers-reduced-motion: reduce) { .meter span { transition: none; } }
+
+.frame { width: 100%; height: calc(100vh - 150px); min-height: 520px; border: 1px solid var(--rule); border-radius: 10px; background: var(--ground); }
+.empty { border: 1px dashed var(--rule); border-radius: 10px; padding: 48px 24px; color: var(--ink-2); max-width: 60ch; }
+.empty p { margin: 0 0 8px; }
+.toolbar { display: flex; gap: 8px; margin: 0 0 10px; }
+
+.result { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 16px 18px; margin: 0 0 16px; }
+.result h3 { margin: 0 0 10px; font-size: 17px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px 18px; margin: 0 0 12px; }
+.stat dt { font-size: 12.5px; color: var(--ink-3); }
+.stat dd { margin: 0; font-size: 17px; font-weight: 600; }
+.up { color: var(--bull); } .down { color: var(--bear); }
+.result img { width: 100%; border-radius: 6px; border: 1px solid var(--rule-soft); background: #fff; }
+details { margin-top: 10px; }
+summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
+pre { font-size: 12.5px; line-height: 1.45; overflow-x: auto; background: var(--ground); padding: 12px; border-radius: 6px; }
+table.pool { border-collapse: collapse; font-size: 14px; }
+table.pool th, table.pool td { padding: 5px 12px 5px 0; text-align: right; }
+table.pool th:first-child, table.pool td:first-child { text-align: left; }
+table.pool th { color: var(--ink-3); font-weight: 600; font-size: 12.5px; }
+.caveat { color: var(--ink-3); font-size: 13px; max-width: 80ch; }
+
+@media (max-width: 820px) {
+  main { grid-template-columns: 1fr; }
+  aside.form { border-right: 0; border-bottom: 1px solid var(--rule); }
+  header.bar { gap: 14px; padding: 12px 14px; flex-wrap: wrap; }
+  .out { padding: 16px 12px 32px; }
+  .frame { height: 80vh; }
+}
+</style>
+</head>
+<body>
+<header class="bar">
+  <span class="brand">Monea</span>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" id="tab-scan" aria-controls="view-scan" aria-selected="true">Watchlist scan</button>
+    <button role="tab" id="tab-bt" aria-controls="view-bt" aria-selected="false">Backtest</button>
+  </nav>
+  <span class="badge" id="demo-badge" hidden>Demo data: synthetic prices</span>
+  <span class="ver" id="ver"></span>
+</header>
+
+<main id="view-scan" role="tabpanel" aria-labelledby="tab-scan">
+  <aside class="form">
+    <h2>Watchlist</h2>
+    <label for="wl">Saved lists</label>
+    <select id="wl"></select>
+    <div class="wl-tools">
+      <button class="linkish" id="wl-new">New list</button>
+      <button class="linkish" id="wl-rename">Rename</button>
+      <button class="linkish" id="wl-delete">Delete</button>
+    </div>
+    <label for="tickers">Tickers</label>
+    <textarea id="tickers" spellcheck="false" autocomplete="off"></textarea>
+    <p class="hint">One per line or separated by commas, e.g. PANW, BRK-B, ^GSPC, EURUSD=X</p>
+    <div class="row2">
+      <div><label for="interval">Bars</label><select id="interval"></select></div>
+      <div><label for="period">History</label><select id="period"></select></div>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="run-scan">Run scan</button>
+      <button class="btn" id="save-wl">Save list</button>
+    </div>
+    <p class="hint" id="saved-note" aria-live="polite"></p>
+  </aside>
+  <section class="out">
+    <p class="status" id="scan-status" aria-live="polite"></p>
+    <div class="toolbar" id="scan-tools" hidden>
+      <button class="btn" id="open-tab">Open in a new tab</button>
+      <button class="btn" id="download">Download HTML</button>
+    </div>
+    <div class="empty" id="scan-empty">
+      <p><strong>No scan yet.</strong></p>
+      <p>Pick or edit a watchlist and choose <em>Run scan</em>. Monea downloads each ticker, analyses it and shows the ranked dashboard here. Click any row of the dashboard to open its chart and evidence.</p>
+    </div>
+    <iframe class="frame" id="frame" title="Watchlist dashboard" sandbox="allow-scripts allow-popups" hidden></iframe>
+  </section>
+</main>
+
+<main id="view-bt" role="tabpanel" aria-labelledby="tab-bt" hidden>
+  <aside class="form">
+    <h2>Backtest</h2>
+    <label for="bt-tickers">Tickers (up to 10)</label>
+    <input id="bt-tickers" spellcheck="false" autocomplete="off">
+    <label for="bt-strategy">Strategy</label>
+    <select id="bt-strategy">
+      <option value="confluence">Confluence score</option>
+      <option value="harmonic">Harmonic patterns</option>
+    </select>
+    <label for="bt-mode">Validation</label>
+    <select id="bt-mode">
+      <option value="walk-forward">Walk-forward (out-of-sample)</option>
+      <option value="split">Train / validation / test</option>
+      <option value="simple">Single run (in-sample)</option>
+    </select>
+    <div class="row2">
+      <div><label for="bt-interval">Bars</label><select id="bt-interval"></select></div>
+      <div><label for="bt-period">History</label><select id="bt-period"></select></div>
+    </div>
+    <label for="bt-mc">Monte Carlo resamples</label>
+    <select id="bt-mc"><option value="0">None</option><option value="1000" selected>1,000</option><option value="5000">5,000</option></select>
+    <p class="hint">Walk-forward needs about 700 daily bars; pick 5 years of history.</p>
+    <div class="actions"><button class="btn primary" id="run-bt">Run backtest</button></div>
+  </aside>
+  <section class="out">
+    <p class="status" id="bt-status" aria-live="polite"></p>
+    <div class="empty" id="bt-empty">
+      <p><strong>No backtest yet.</strong></p>
+      <p>Backtests replay history bar by bar. In walk-forward mode Monea tunes the strategy on one window and reports only the following, unseen window, so the result is not fitted to the data it is measured on.</p>
+    </div>
+    <div id="bt-results"></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const pct = (v, signed = true) => (v == null ? "n/a" : (signed && v > 0 ? "+" : "") + (v * 100).toFixed(1) + "%");
+  const num = (v, d = 2) => (v == null ? "n/a" : Number(v).toFixed(d));
+
+  async function api(path, body) {
+    const res = await fetch(path, {
+      method: body ? "POST" : "GET",
+      headers: body ? { "X-Monea": "1", "Content-Type": "application/json" } : { "X-Monea": "1" },
+      body: body ? JSON.stringify(body) : undefined,
+      credentials: "same-origin",
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    return data;
+  }
+
+  // ---------- tabs ----------
+  const tabs = [["tab-scan", "view-scan"], ["tab-bt", "view-bt"]];
+  tabs.forEach(([t, v]) => $("#" + t).addEventListener("click", () => {
+    tabs.forEach(([t2, v2]) => { $("#" + t2).setAttribute("aria-selected", t2 === t); $("#" + v2).hidden = v2 !== v; });
+  }));
+
+  // ---------- state ----------
+  let state, lists = {}, current = null, lastHtml = null;
+
+  const parse = (text) => text.toUpperCase().split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean);
+  function fillSelect(sel, values, chosen, label = (v) => v) {
+    sel.innerHTML = values.map((v) => `<option value="${esc(v)}"${v === chosen ? " selected" : ""}>${esc(label(v))}</option>`).join("");
+  }
+  const INTERVALS = { "1h": "Hourly", "4h": "4-hour", "1d": "Daily", "1wk": "Weekly" };
+  const PERIODS = { "6mo": "6 months", "1y": "1 year", "2y": "2 years", "5y": "5 years", "10y": "10 years", "max": "All available" };
+
+  function showList(name) {
+    current = name;
+    fillSelect($("#wl"), Object.keys(lists), name);
+    $("#tickers").value = (lists[name] || []).join("\n");
+    $("#bt-tickers").value = (lists[name] || []).slice(0, 3).join(", ");
+  }
+
+  async function saveLists(note) {
+    const data = await api("/api/watchlists", { watchlists: lists });
+    lists = data.watchlists;
+    $("#saved-note").textContent = note;
+    setTimeout(() => { $("#saved-note").textContent = ""; }, 2500);
+  }
+
+  $("#wl").addEventListener("change", (e) => showList(e.target.value));
+  $("#save-wl").addEventListener("click", async () => {
+    lists[current] = parse($("#tickers").value);
+    try { await saveLists(`Saved "${current}".`); showList(current); } catch (e) { setStatus("#scan-status", e.message, true); }
+  });
+  $("#wl-new").addEventListener("click", async () => {
+    const name = (prompt("Name of the new watchlist") || "").trim();
+    if (!name) return;
+    if (lists[name]) { showList(name); return; }
+    lists[name] = [];
+    try { await saveLists(`Created "${name}".`); showList(name); } catch (e) { delete lists[name]; setStatus("#scan-status", e.message, true); }
+  });
+  $("#wl-rename").addEventListener("click", async () => {
+    const name = (prompt("New name", current) || "").trim();
+    if (!name || name === current || lists[name]) return;
+    const next = {};
+    Object.entries(lists).forEach(([k, v]) => { next[k === current ? name : k] = v; });
+    lists = next;
+    try { await saveLists(`Renamed to "${name}".`); showList(name); } catch (e) { setStatus("#scan-status", e.message, true); }
+  });
+  $("#wl-delete").addEventListener("click", async () => {
+    if (Object.keys(lists).length < 2) { setStatus("#scan-status", "Keep at least one watchlist.", true); return; }
+    if (!confirm(`Delete the watchlist "${current}"?`)) return;
+    delete lists[current];
+    try { await saveLists("Watchlist deleted."); showList(Object.keys(lists)[0]); } catch (e) { setStatus("#scan-status", e.message, true); }
+  });
+
+  // ---------- jobs ----------
+  function setStatus(sel, text, err = false, frac = null) {
+    const el = $(sel);
+    el.className = "status" + (err ? " err" : "");
+    el.innerHTML = esc(text) + (frac == null ? "" : `<span class="meter" aria-hidden="true"><span style="width:${Math.round(frac * 100)}%"></span></span>`);
+  }
+
+  async function runJob(body, statusSel, button) {
+    button.disabled = true;
+    try {
+      let job = await api("/api/jobs", body);
+      while (job.status === "queued" || job.status === "running") {
+        setStatus(statusSel, job.progress, false, job.total ? job.step / job.total : 0);
+        await new Promise((r) => setTimeout(r, 600));
+        job = await api("/api/jobs/" + job.id);
+      }
+      if (job.status === "error") throw new Error(job.error);
+      return job.result;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  // ---------- scan ----------
+  $("#run-scan").addEventListener("click", async () => {
+    const tickers = parse($("#tickers").value);
+    if (!tickers.length) { setStatus("#scan-status", "Add at least one ticker first.", true); return; }
+    try {
+      const r = await runJob({ kind: "scan", tickers, interval: $("#interval").value, period: $("#period").value },
+        "#scan-status", $("#run-scan"));
+      lastHtml = r.html;
+      $("#frame").srcdoc = r.html;
+      $("#frame").hidden = false;
+      $("#scan-empty").hidden = true;
+      $("#scan-tools").hidden = false;
+      const act = r.rows.filter((x) => x.actionable).length;
+      const errs = Object.keys(r.errors).length;
+      setStatus("#scan-status", `Scanned ${r.rows.length} ticker${r.rows.length === 1 ? "" : "s"}: ${act} actionable` +
+        (errs ? `, ${errs} could not be loaded (listed at the bottom of the dashboard)` : "") + ".");
+    } catch (e) {
+      setStatus("#scan-status", "Scan failed: " + e.message, true);
+    }
+  });
+  const blobUrl = () => URL.createObjectURL(new Blob([lastHtml], { type: "text/html" }));
+  $("#open-tab").addEventListener("click", () => { if (lastHtml) window.open(blobUrl(), "_blank", "noopener"); });
+  $("#download").addEventListener("click", () => {
+    if (!lastHtml) return;
+    const a = document.createElement("a");
+    a.href = blobUrl();
+    a.download = `monea-watchlist-${new Date().toISOString().slice(0, 10)}.html`;
+    a.click();
+  });
+
+  // ---------- backtest ----------
+  function stat(label, value, cls = "") { return `<div class="stat"><dt>${esc(label)}</dt><dd class="${cls}">${value}</dd></div>`; }
+  const tone = (v) => (v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "");
+
+  $("#run-bt").addEventListener("click", async () => {
+    const tickers = parse($("#bt-tickers").value);
+    if (!tickers.length) { setStatus("#bt-status", "Add at least one ticker first.", true); return; }
+    try {
+      const r = await runJob({ kind: "backtest", tickers, strategy: $("#bt-strategy").value, mode: $("#bt-mode").value,
+        interval: $("#bt-interval").value, period: $("#bt-period").value, monte_carlo: Number($("#bt-mc").value) },
+        "#bt-status", $("#run-bt"));
+      $("#bt-empty").hidden = true;
+      const parts = r.results.map((x) => {
+        const s = x.summary;
+        return `<article class="result"><h3>${esc(x.ticker)}</h3>
+          <dl class="stats">
+            ${stat("Return", pct(s.total_return), tone(s.total_return))}
+            ${stat("Buy and hold", pct(s.benchmark), tone(s.benchmark))}
+            ${stat("Sharpe", num(s.sharpe))}
+            ${stat("Max drawdown", pct(s.max_drawdown, false))}
+            ${stat("Trades", s.trades ?? 0)}
+            ${stat("Win rate", pct(s.win_rate, false))}
+            ${stat("Profit factor", num(s.profit_factor))}
+          </dl>
+          ${x.chart ? `<img src="${x.chart}" alt="Equity, drawdown and trades for ${esc(x.ticker)}">` : `<p class="hint">Install matplotlib for charts: pip install -e ".[plot]"</p>`}
+          <details><summary>Full report</summary><pre>${esc(x.text)}</pre></details></article>`;
+      });
+      const pooled = Object.entries(r.pooled || {});
+      if (pooled.length) {
+        parts.push(`<article class="result"><h3>All tickers together</h3><table class="pool"><thead><tr><th>Signal or pattern</th><th>Trades</th><th>Win rate</th><th>Profit factor</th><th>Avg R</th></tr></thead><tbody>` +
+          pooled.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.trades}</td><td>${pct(v.win_rate, false)}</td><td>${num(v.profit_factor)}</td><td>${num(v.avg_r)}</td></tr>`).join("") +
+          `</tbody></table></article>`);
+      }
+      Object.entries(r.errors).forEach(([t, e]) => parts.push(`<p class="status err">${esc(t)}: ${esc(e)}</p>`));
+      parts.push(`<p class="caveat">${esc(r.caveat)}${r.demo ? " These results use synthetic demo prices." : ""}</p>`);
+      $("#bt-results").innerHTML = parts.join("");
+      setStatus("#bt-status", `Backtested ${r.results.length} of ${tickers.length} ticker${tickers.length === 1 ? "" : "s"}.`);
+    } catch (e) {
+      setStatus("#bt-status", "Backtest failed: " + e.message, true);
+    }
+  });
+
+  // ---------- boot ----------
+  (async () => {
+    try {
+      state = await api("/api/state");
+    } catch (e) {
+      setStatus("#scan-status", e.message, true);
+      return;
+    }
+    lists = state.watchlists;
+    $("#ver").textContent = "v" + state.version;
+    $("#demo-badge").hidden = !state.demo;
+    ["#interval", "#bt-interval"].forEach((s) => fillSelect($(s), state.intervals, state.defaults.interval, (v) => INTERVALS[v] || v));
+    fillSelect($("#period"), state.periods, state.defaults.period, (v) => PERIODS[v] || v);
+    fillSelect($("#bt-period"), state.periods, "5y", (v) => PERIODS[v] || v);
+    showList(Object.keys(lists)[0]);
+  })();
+})();
+</script>
+</body>
+</html>

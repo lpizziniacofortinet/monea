@@ -3,6 +3,7 @@
     monea TICKER [TICKER ...]            analysis report (default command)
     monea scan TICKER [TICKER ...]       ranked watchlist + interactive HTML dashboard
     monea backtest TICKER [TICKER ...]   backtest + out-of-sample validation
+    monea gui                            local browser GUI for all of the above
 """
 
 from __future__ import annotations
@@ -34,6 +35,8 @@ def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--plot", type=Path, metavar="DIR", help="Write PNG charts to DIR")
     p.add_argument("--log-level", default="WARNING", help="DEBUG, INFO, WARNING (default), ERROR")
     p.add_argument("--log-json", action="store_true", help="Structured JSON log lines on stderr")
+    p.add_argument("--demo", action="store_true",
+                   help="Use invented, deterministic prices instead of downloading (offline demo; not real data)")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -41,7 +44,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("tickers", nargs="*", default=["PANW"], help="Ticker symbols (default: PANW)")
     p.add_argument("-V", "--version", action="version", version=f"monea {__version__}")
     _common(p)
-    p.epilog = "Other commands: 'monea scan --help' (watchlist dashboard), 'monea backtest --help'."
+    p.epilog = ("Other commands: 'monea scan --help' (watchlist dashboard), 'monea backtest --help', "
+                "'monea gui' (browser interface).")
     return p
 
 
@@ -91,8 +95,10 @@ def read_watchlist(path: Path) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def _rank_key(a) -> tuple[int, float]:
-    return (0 if a.signal.actionable else 1, -abs(a.signal.score))
+def _rank_key(a) -> tuple[int, float]:  # kept for backwards compatibility
+    from monea.services import rank_key
+
+    return rank_key(a)
 
 
 def scan_table(rows: list[tuple[str, Any]]) -> str:
@@ -109,48 +115,50 @@ def scan_table(rows: list[tuple[str, Any]]) -> str:
 
 
 def run_scan(args: argparse.Namespace) -> int:
-    from monea.reporting.html import ScanItem, render_dashboard
+    from monea.reporting.html import render_dashboard
+    from monea.services import normalize_tickers, scan_tickers
 
-    tickers = list(args.tickers)
+    raw = list(args.tickers)
     if args.watchlist:
         try:
-            tickers += read_watchlist(args.watchlist)
+            raw += read_watchlist(args.watchlist)
         except OSError as exc:
             print(f"Can't read watchlist {args.watchlist}: {exc}", file=sys.stderr)
             return 2
-    tickers = list(dict.fromkeys(t.upper() for t in tickers))
+    tickers, rejected = normalize_tickers(raw)
+    for t in rejected:
+        print(f"[{t}] skipped: not a valid ticker symbol", file=sys.stderr)
     if not tickers:
         print("Give at least one ticker, e.g. 'monea scan PANW CRWD FTNT' or '--watchlist my.txt'.",
               file=sys.stderr)
         return 2
     cfg = _config(args)
-    items, errors = [], {}
-    for k, ticker in enumerate(tickers, 1):
-        print(f"\r[{k}/{len(tickers)}] {ticker:<12}", end="", file=sys.stderr, flush=True)
-        try:
-            df, report = load_ohlcv(ticker, cfg.data.period, cfg.data.interval)
-            items.append(ScanItem(ticker, df, analyze(df, cfg, ticker=ticker, data_report=report)))
-            if args.plot:
-                from monea.reporting.plot import plot_analysis
 
-                args.plot.mkdir(parents=True, exist_ok=True)
-                plot_analysis(df, items[-1].analysis, args.plot / f"{ticker}_{cfg.data.interval}.png")
-        except MoneaError as exc:
-            log.error("scan failed", extra={"ctx": {"ticker": ticker, "error": str(exc)}})
-            errors[ticker] = str(exc)
+    def progress(k: int, n: int, t: str) -> None:
+        print(f"\r[{k}/{n}] {t:<12}", end="", file=sys.stderr, flush=True)
+
+    outcome = scan_tickers(tickers, cfg, _loader(args), progress)
     print("\r" + " " * 30 + "\r", end="", file=sys.stderr)
-    items.sort(key=lambda i: _rank_key(i.analysis))
+    items, errors = outcome.items, outcome.errors
+    if args.plot:
+        from monea.reporting.plot import plot_analysis
+
+        args.plot.mkdir(parents=True, exist_ok=True)
+        for i in items:
+            plot_analysis(i.df, i.analysis, args.plot / f"{i.ticker}_{cfg.data.interval}.png")
 
     if args.json:
         print(json.dumps(_json_safe({"ranked": [to_dict(i.analysis) for i in items], "errors": errors}),
                          indent=2, default=str))
     else:
+        if args.demo:
+            print("DEMO MODE: synthetic, invented prices, not real market data.")
         print(scan_table([(i.ticker, i.analysis) for i in items]))
         for t, e in errors.items():
             print(f"[{t}] error: {e}", file=sys.stderr)
     if not args.no_html:
         args.html.parent.mkdir(parents=True, exist_ok=True)
-        args.html.write_text(render_dashboard(items, errors, cfg), encoding="utf-8")
+        args.html.write_text(render_dashboard(items, errors, cfg, demo=args.demo), encoding="utf-8")
         print(f"\nDashboard written to {args.html.resolve()}", file=sys.stderr)
         if args.open:
             import webbrowser
@@ -174,12 +182,21 @@ def _config(args: argparse.Namespace):
     return load_config(args.config, **({"data": data} if data else {}))
 
 
+def _loader(args: argparse.Namespace):
+    """Data source for this run: live download, or synthetic prices with --demo."""
+    if getattr(args, "demo", False):
+        from monea.data import demo_loader
+
+        return demo_loader
+    return load_ohlcv  # resolved at call time, so tests can monkeypatch cli.load_ohlcv
+
+
 def run_analysis(args: argparse.Namespace) -> int:
     cfg = _config(args)
     results, exit_code = [], 0
     for ticker in args.tickers:
         try:
-            df, report = load_ohlcv(ticker, cfg.data.period, cfg.data.interval)
+            df, report = _loader(args)(ticker, cfg.data.period, cfg.data.interval)
             a = analyze(df, cfg, ticker=ticker, data_report=report)
         except MoneaError as exc:
             log.error("analysis failed", extra={"ctx": {"ticker": ticker, "error": str(exc)}})
@@ -203,74 +220,38 @@ def run_analysis(args: argparse.Namespace) -> int:
 
 
 def run_backtest_cmd(args: argparse.Namespace) -> int:
-    from monea.backtesting import (
-        DEFAULT_GRIDS,
-        make_factory,
-        monte_carlo,
-        run_backtest,
-        train_validate_test,
-        walk_forward,
-    )
     from monea.reporting import backtest_report as br
+    from monea.services import backtest_ticker
 
     cfg = _config(args)
-    bt = cfg.backtest
-    grid = DEFAULT_GRIDS[args.strategy]
     out: list[dict[str, Any]] = []
     pooled = []
     exit_code = 0
     for ticker in args.tickers:
         try:
-            df, _ = load_ohlcv(ticker, cfg.data.period, cfg.data.interval)
-            factory = make_factory(args.strategy, cfg)
-            entry: dict[str, Any] = {"ticker": ticker, "strategy": args.strategy, "mode": args.mode}
-            header = f"=== {ticker} · {cfg.data.interval} · {args.strategy} · {args.mode} ==="
-            if args.mode == "simple":
-                strat = factory({})
-                res = run_backtest(df, strat, bt)
-                trades, text = res.trades, br.backtest_text(res, df.index)
-                entry["result"] = br.result_dict(res)
-                text += "\n\nNote: simple mode is in-sample with default parameters; use walk-forward " \
-                        "or split for out-of-sample evidence."
-                plot_res = res
-            elif args.mode == "split":
-                rep = train_validate_test(df, factory, grid, bt)
-                trades, text = rep.results["test"].trades, br.split_text(rep, df.index)
-                entry["result"] = br.split_dict(rep)
-                plot_res = rep.results["test"]
-            else:
-                rep = walk_forward(df, factory, grid, bt, args.train_bars, args.test_bars, args.anchored)
-                trades, text = rep.trades, br.walk_forward_text(rep, df.index)
-                entry["result"] = br.walk_forward_dict(rep)
-                plot_res = None
-                if args.plot:
-                    from monea.backtesting.engine import BacktestResult
-
-                    plot_res = BacktestResult("walk-forward OOS", rep.folds[0].test[0], rep.folds[-1].test[1],
-                                              rep.equity, rep.trades, rep.metrics, rep.benchmark_return)
-            pooled += trades
-            if args.monte_carlo and trades:
-                mc = monte_carlo(trades, args.monte_carlo, bt.seed)
-                text += "\n\n" + br.monte_carlo_text(mc)
-                entry["monte_carlo"] = br.monte_carlo_dict(mc)
-            elif args.monte_carlo:
-                text += "\n\nMonte Carlo skipped: no out-of-sample trades."
+            df, _ = _loader(args)(ticker, cfg.data.period, cfg.data.interval)
+            res = backtest_ticker(ticker, df, cfg, args.strategy, args.mode, args.train_bars, args.test_bars,
+                                  args.anchored, args.monte_carlo)
         except MoneaError as exc:
             log.error("backtest failed", extra={"ctx": {"ticker": ticker, "error": str(exc)}})
             print(f"[{ticker}] error: {exc}", file=sys.stderr)
             exit_code = 1
             continue
-        if args.plot and plot_res is not None:
+        pooled += res.trades
+        if args.plot and res.plot_result is not None:
             from monea.reporting.plot import plot_backtest
 
             args.plot.mkdir(parents=True, exist_ok=True)
-            plot_backtest(df, plot_res, args.plot / f"{ticker}_{args.strategy}_{args.mode}.png",
+            plot_backtest(df, res.plot_result, args.plot / f"{ticker}_{args.strategy}_{args.mode}.png",
                           title=f"{ticker} · {args.strategy} · {args.mode} (out-of-sample)"
                           if args.mode != "simple" else "")
         if args.json:
-            out.append(entry)
+            out.append(res.data)
         else:
-            print(header, text, "", sep="\n")
+            header = f"=== {ticker} · {cfg.data.interval} · {args.strategy} · {args.mode} ==="
+            if args.demo:
+                header += "\nDEMO MODE: synthetic, invented prices, not real market data."
+            print(header, res.text, "", sep="\n")
 
     if len(args.tickers) > 1 and pooled and not args.json:
         print("=== Pooled trades across tickers ===")
@@ -284,6 +265,25 @@ def run_backtest_cmd(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "gui":
+        p = argparse.ArgumentParser(prog="monea gui", description="Open Monea's local browser GUI. It only "
+                                    "listens on this computer (127.0.0.1) and is protected by a private link.")
+        p.add_argument("--port", type=int, default=8765, help="Port on 127.0.0.1 (default 8765; 0 = any free port)")
+        p.add_argument("--no-browser", action="store_true", help="Don't open the browser automatically")
+        p.add_argument("--config", type=Path, help="TOML config file")
+        p.add_argument("--demo", action="store_true", help="Use invented, deterministic prices (offline demo)")
+        p.add_argument("--log-level", default="WARNING")
+        p.add_argument("--log-json", action="store_true")
+        args = p.parse_args(argv[1:])
+        configure_logging(args.log_level, args.log_json)
+        from monea.gui.server import run
+
+        try:
+            run(args.config, args.port, not args.no_browser, args.demo)
+        except OSError as exc:
+            print(f"Can't start the GUI on port {args.port}: {exc}. Try --port 0.", file=sys.stderr)
+            return 1
+        return 0
     if argv and argv[0] == "scan":
         args = build_scan_parser().parse_args(argv[1:])
         configure_logging(args.log_level, args.log_json)

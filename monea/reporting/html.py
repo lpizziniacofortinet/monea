@@ -150,6 +150,7 @@ def render_dashboard(
     errors: dict[str, str] | None = None,
     config: MoneaConfig | None = None,
     generated: datetime | None = None,
+    demo: bool = False,
 ) -> str:
     """Return the complete HTML document."""
     cfg = config or MoneaConfig()
@@ -159,6 +160,7 @@ def render_dashboard(
         "interval": cfg.data.interval,
         "period": cfg.data.period,
         "disclaimer": DISCLAIMER,
+        "demo": demo,
         "items": [item_payload(i, cfg) for i in items],
         "errors": [{"ticker": k, "error": v} for k, v in (errors or {}).items()],
     }

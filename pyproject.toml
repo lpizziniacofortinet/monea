@@ -50,6 +50,7 @@ include = ["monea*"]
 
 [tool.setuptools.package-data]
 "monea.reporting" = ["assets/*"]
+"monea.gui" = ["assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

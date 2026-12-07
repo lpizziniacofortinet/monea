@@ -1,3 +1,4 @@
+from monea.data.demo import DEMO_NOTICE, DemoProvider, demo_loader
 from monea.data.providers import (
     SUPPORTED_INTERVALS,
     DataProvider,
@@ -18,6 +19,9 @@ __all__ = [
     "DataProvider",
     "DataProviderError",
     "DataValidationError",
+    "DEMO_NOTICE",
+    "DemoProvider",
+    "demo_loader",
     "ValidationReport",
     "YFinanceProvider",
     "load_ohlcv",
