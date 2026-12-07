@@ -4,6 +4,7 @@ import json
 import re
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import monea.cli as cli
@@ -84,3 +85,22 @@ def test_scan_cli_ranks_and_writes_html(monkeypatch, capsys, tmp_path, random_wa
     key = [(not scores[t]["actionable"], -abs(scores[t]["score"])) for t in order]
     assert key == sorted(key)  # ranked: actionable first, then |score|
     assert cli.main(["scan"]) == 2  # no tickers: usage error
+
+
+@pytest.mark.parametrize("zone", ["Asia/Tokyo", "America/Los_Angeles", "Europe/Paris"])
+def test_chart_times_are_utc_regardless_of_host_timezone(monkeypatch, zone):
+    import datetime as dt
+    import time
+
+    from monea.reporting.html import _t
+
+    monkeypatch.setenv("TZ", zone)
+    time.tzset()
+    try:
+        utc_midnight = 1796342400  # 2026-12-04T00:00:00Z
+        assert _t(pd.Timestamp("2026-12-04")) == utc_midnight
+        assert _t(dt.datetime(2026, 12, 4)) == utc_midnight  # stdlib naive datetime too
+        assert _t(pd.Timestamp("2026-12-04 09:00", tz="Europe/Paris")) == utc_midnight + 8 * 3600
+    finally:
+        monkeypatch.delenv("TZ")
+        time.tzset()

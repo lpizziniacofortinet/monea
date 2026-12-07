@@ -47,8 +47,12 @@ def _num(v: Any, digits: int = 4) -> float | None:
 
 
 def _t(ts: pd.Timestamp) -> int:
-    """Epoch seconds; naive timestamps are treated as UTC."""
-    return int(pd.Timestamp(ts).timestamp())
+    """Epoch seconds. Naive timestamps are explicitly localised to UTC, never to the host's zone,
+    because the chart reads numeric times as UTC."""
+    t = pd.Timestamp(ts)
+    if t.tzinfo is None:
+        t = t.tz_localize("UTC")
+    return int(t.timestamp())
 
 
 def _series(values: pd.Series, times: list[int]) -> list[list[float]]:
