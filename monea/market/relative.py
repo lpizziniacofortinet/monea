@@ -131,7 +131,9 @@ def compute_relative(
                 if c > best_c:
                     best, best_c = name, c
             del e
-            if best is not None and (len(sectors) == 1 or best_c > 0):
+            # An automatically chosen sector must add explanatory power (positive fit), even when only
+            # one candidate loaded; only an explicitly configured sector is used regardless of its fit.
+            if best is not None and (sector_reason == "configured" or best_c > 0):
                 chosen, corr_val = best, best_c
             else:
                 chosen, corr_val = None, np.nan
