@@ -82,7 +82,8 @@ z_threshold = 1.0           # |z| of the 20-bar residual needed to count as evid
 # PANW = "XLK"
 
 [calibration]               # monea calibrate (Phase 8.3); daily bars only
-# universe = ["AAPL", "MSFT", ...]   # default: ~50 US large caps across all sectors + QQQ, IWM, DIA
+# universe = ["AAPL", "MSFT", ...]   # default: 55 US large caps hand-picked in 2026 (survivors, chosen
+#                                   # with hindsight) + QQQ, IWM, DIA; see docs/HOW_IT_WORKS.md section 19
 start = "2016-01-01"
 development_end = "2021-12-31"   # weights are fitted on development only
 selection_end = "2023-12-31"     # selection decides whether fitted weights are adopted

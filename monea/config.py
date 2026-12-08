@@ -143,8 +143,9 @@ class BacktestConfig:
     risk_free_rate: float = 0.0  # annual
 
 
-# About 50 liquid US large caps across all eleven sectors, listed since before 2015, plus index ETFs.
-# Chosen today, so they are survivors: that flatters long-only results (stated in every output).
+# 55 US large caps (about five per sector, all listed before 2015) plus three index ETFs.
+# Picked by hand in 2026, not by a rule applied as of 2016: they are survivors chosen with hindsight,
+# which flatters long-only and buy-the-dip results (stated in every output).
 CALIBRATION_UNIVERSE = (
     "AAPL", "MSFT", "NVDA", "ORCL", "CSCO", "ADBE", "INTC", "TXN",  # technology
     "GOOGL", "META", "DIS", "VZ", "CMCSA", "NFLX",  # communication

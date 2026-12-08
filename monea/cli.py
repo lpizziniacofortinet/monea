@@ -180,9 +180,9 @@ def run_scan(args: argparse.Namespace) -> int:
                              encoding="utf-8")
         print(f"\nDashboard written to {args.html.resolve()}", file=sys.stderr)
         if args.open:
-            import webbrowser
+            from monea.browser import open_or_tell
 
-            webbrowser.open(args.html.resolve().as_uri())
+            open_or_tell(args.html, sys.stderr)
     return 1 if errors and not items else 0
 
 
@@ -355,9 +355,9 @@ def run_calibrate(args: argparse.Namespace) -> int:
             print(f"[{t}] skipped: {e}", file=sys.stderr)
     print(f"\nSaved {out}\nReport written to {args.html.resolve()}", file=sys.stderr)
     if args.open:
-        import webbrowser
+        from monea.browser import open_or_tell
 
-        webbrowser.open(args.html.resolve().as_uri())
+        open_or_tell(args.html, sys.stderr)
     return 0
 
 

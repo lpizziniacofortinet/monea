@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import secrets
+import sys
 import tempfile
 import threading
 import time
@@ -445,9 +446,9 @@ def run(
     print(f"Monea GUI running at {url}\n(this link contains a private key; press Ctrl+C to stop)"
           + ("\nDEMO MODE: all prices are synthetic." if demo else ""))
     if open_browser:
-        import webbrowser
+        from monea.browser import open_or_tell
 
-        threading.Timer(0.4, webbrowser.open, args=(url,)).start()
+        threading.Timer(0.4, open_or_tell, args=(url, sys.stdout)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
