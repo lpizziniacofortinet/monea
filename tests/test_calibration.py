@@ -256,6 +256,11 @@ def test_scan_attaches_the_record_only_when_settings_match():
     assert hidden.items[0].analysis.history_note == "made with different settings"
 
 
+def _spearman(a: pd.Series, b: pd.Series) -> float:
+    """Reference: Pearson correlation of average ranks (no SciPy needed)."""
+    return float(np.corrcoef(a.rank().to_numpy(), b.rank().to_numpy())[0, 1])
+
+
 def test_bootstrap_ic_is_the_spearman_of_each_resample_reranked():
     rng = np.random.default_rng(11)
     x = np.round(rng.normal(size=300), 1)  # ties on purpose
@@ -267,9 +272,9 @@ def test_bootstrap_ic_is_the_spearman_of_each_resample_reranked():
         m = np.bincount(idx, minlength=300).astype(float)
         xs, ys = pd.Series(x[idx]), pd.Series(y[idx])
         ok = xs.notna()
-        assert pair.ic(m) == pytest.approx(xs[ok].corr(ys[ok], method="spearman"), abs=1e-12)
+        assert pair.ic(m) == pytest.approx(_spearman(xs[ok], ys[ok]), abs=1e-12)
     ok = np.isfinite(x)
-    assert pair.ic() == pytest.approx(pd.Series(x[ok]).corr(pd.Series(y[ok]), method="spearman"), abs=1e-12)
+    assert pair.ic() == pytest.approx(_spearman(pd.Series(x[ok]), pd.Series(y[ok])), abs=1e-12)
 
 
 def test_rare_categories_are_not_pruned_for_lack_of_data():
