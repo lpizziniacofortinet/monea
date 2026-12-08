@@ -6,10 +6,10 @@ All notable changes to Monea. The format follows
 
 ## [Unreleased]
 
-### Changed
-- Calibration docs and the note in every calibration output now say how the default
-  universe was chosen: by hand in 2026, not by a rule applied as of 2016, so it adds
-  hindsight to survivorship bias, and which results that flatters most.
+### Fixed
+- `--open` and `monea gui` now open the Windows browser when Monea runs under WSL
+  (`wslview` if installed, else `explorer.exe`), instead of failing with "Failed to find
+  default application". If no browser can be opened, Monea says where the file is.
 
 ## [0.7.0] - 2026-12-08
 
