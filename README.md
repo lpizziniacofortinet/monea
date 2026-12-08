@@ -3,7 +3,7 @@
 [![CI](https://github.com/lpizziniacofortinet/monea/actions/workflows/ci.yml/badge.svg)](https://github.com/lpizziniacofortinet/monea/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
-[![Changelog](https://img.shields.io/badge/changelog-0.6.0-informational)](CHANGELOG.md)
+[![Changelog](https://img.shields.io/badge/changelog-0.7.0-informational)](CHANGELOG.md)
 
 An explainable quantitative market analysis engine: harmonic patterns, market
 structure, regime classification, multi-indicator confluence and out-of-sample
@@ -101,6 +101,20 @@ Downloads are cached in `~/.monea/cache`; `--no-cache` skips it, `monea cache cl
 Intervals: `1h`, `4h` (resampled from 1h), `1d`, `1wk`. Yahoo limits intraday
 history to roughly the last 730 days.
 
+### Calibration: what followed each score
+
+```bash
+monea calibrate                  # ~50 large caps, 2016-2025; a few minutes the first time
+monea calibrate --demo --open    # same pipeline on synthetic prices
+```
+
+Replays the analysis bar by bar and measures what happened over the next 20 bars.
+Weights are fitted on 2016–2021, adopted only if they beat the current ones on
+2022–2023 by more than the uncertainty, and 2024–2025 is measured once at the end.
+Afterwards each report and dashboard shows a one-line track record next to the
+score, only while your settings match the calibrated ones. See
+[Calibration](docs/HOW_IT_WORKS.md#19-calibration-what-followed-each-score).
+
 ### Library
 
 ```python
@@ -131,6 +145,8 @@ with their exact Fibonacci ratios, and a risk reference.
 | **How your watchlist moves together**: correlation before and after removing the market, effective number of bets | **Relative strength**: how much of each move the market and sector explain, and what's left |
 | ![Walk-forward](docs/images/walk_forward.png) | ![Backtest](docs/images/backtest_equity.png) |
 | **Walk-forward**: tune on one window, report only the next unseen one | **Backtest**: out-of-sample equity vs buy-and-hold, drawdown, every trade |
+| ![Calibration](docs/images/calibration_report.png) | |
+| **Calibration**: what followed each score band, with honest intervals (demo data shown) | |
 
 ## What it does
 
@@ -145,7 +161,8 @@ with their exact Fibonacci ratios, and a risk reference.
 | `monea.backtesting` | Bar-by-bar engine (next-open fills, stop-first, gaps, costs, slippage, sizing), metrics, train/validation/test, walk-forward, Monte Carlo, look-ahead checker; confluence and harmonic strategies. |
 | `monea.reporting` | Text, JSON, candlestick/volume/RSI/MACD charts, backtest charts and the self-contained HTML watchlist dashboard (bundles TradingView Lightweight Charts, Apache-2.0). |
 | `monea.gui` | Local browser interface (`monea gui`): standard-library HTTP server on 127.0.0.1, watchlists, scan and backtest jobs. |
-| `monea.services` | Scan and backtest use cases shared by the CLI and the GUI. |
+| `monea.calibration` | Bar-by-bar replay with outcomes strictly after each bar; development / selection / holdout with an embargo; block bootstrap intervals, Benjamini–Hochberg; config-hashed results (`monea calibrate`). |
+| `monea.services` | Scan, backtest and calibration use cases shared by the CLI and the GUI. |
 | `monea.data.demo` | Deterministic synthetic prices for `--demo`. |
 | `monea.log`, `monea.exceptions` | Structured (key=value or JSON) logging; `MoneaError` hierarchy. |
 

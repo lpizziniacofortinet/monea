@@ -159,7 +159,9 @@ class App:
             else:
                 job.step, job.total, job.progress = k - 1, n, f"Analysing {t} ({k} of {n})"
 
-        out = scan_tickers(job.params["tickers"], cfg, self.loader, progress)
+        from monea.calibration.store import load_calibration
+
+        out = scan_tickers(job.params["tickers"], cfg, self.loader, progress, load_calibration(cfg, self.demo))
         job.step = job.total
         rows = [{"ticker": i.ticker, "score": round(i.analysis.signal.score, 1),
                  "actionable": i.analysis.signal.actionable, "direction": i.analysis.signal.direction}

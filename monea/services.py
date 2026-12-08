@@ -82,13 +82,26 @@ class ScanOutcome:
     correlation: Any | None = None  # monea.market.correlation.CorrelationView
 
 
+def attach_history(a: Analysis, calibration: dict[str, Any] | None, note: str | None = None) -> Analysis:
+    """Add the historical record for ``a``'s score, if a matching calibration exists (Phase 8.3)."""
+    from monea.calibration.store import historical_line
+
+    a.history = historical_line(calibration, a.signal.score) if calibration else None
+    a.history_note = None if a.history else note
+    return a
+
+
 def scan_tickers(
     tickers: list[str],
     cfg: MoneaConfig,
     loader: Loader = load_ohlcv,
     progress: Progress | None = None,
+    calibration: tuple[dict[str, Any] | None, str | None] | None = None,
 ) -> ScanOutcome:
-    """Load and analyse each ticker; failures are collected, not raised."""
+    """Load and analyse each ticker; failures are collected, not raised.
+
+    ``calibration`` is ``load_calibration``'s result; when given, each analysis gets its historical record.
+    """
     from monea.reporting.html import ScanItem
 
     items, errors = [], {}
@@ -99,8 +112,10 @@ def scan_tickers(
             progress(k, len(tickers), ticker)
         try:
             df, report = loader(ticker, cfg.data.period, cfg.data.interval)
-            items.append(ScanItem(ticker, df, analyze(df, cfg, ticker=ticker, data_report=report,
-                                                      benchmarks=bench)))
+            a = analyze(df, cfg, ticker=ticker, data_report=report, benchmarks=bench)
+            if calibration is not None:
+                attach_history(a, *calibration)
+            items.append(ScanItem(ticker, df, a))
         except MoneaError as exc:
             log.error("scan failed", extra={"ctx": {"ticker": ticker, "error": str(exc)}})
             errors[ticker] = str(exc)
@@ -181,3 +196,49 @@ def backtest_ticker(
         else:
             text += "\n\nMonte Carlo skipped: no out-of-sample trades."
     return BacktestOutcome(ticker, text, data, trades, df, plot_res, metrics, bench)
+
+
+def calibrate(
+    cfg: MoneaConfig,
+    loader: Loader = load_ohlcv,
+    tickers: list[str] | None = None,
+    jobs: int = 1,
+    progress: Progress | None = None,
+    demo: bool = False,
+) -> dict[str, Any]:
+    """Phase 8.3: load the universe, replay the analysis bar by bar and run the calibration pipeline.
+
+    Daily bars only. Data is requested with period ``max`` and cut to the configured dates.
+    """
+    from dataclasses import replace
+
+    from monea.calibration.dataset import build_rows
+    from monea.calibration.pipeline import run_calibration
+    from monea.exceptions import InsufficientDataError
+
+    if cfg.data.interval != "1d":
+        raise ValueError("calibration uses daily bars; run it with interval 1d")
+    cfg = replace(cfg, data=replace(cfg.data, period="max"))
+    universe, _ = normalize_tickers(list(tickers or cfg.calibration.universe))
+    if progress:
+        progress(0, len(universe), "market and sector data")
+    bench, bench_errors = load_benchmarks(universe, cfg, loader)
+    frames, errors = {}, dict(bench_errors)
+    for k, t in enumerate(universe, 1):
+        if progress:
+            progress(k, len(universe), f"loading {t}")
+        try:
+            frames[t], _ = loader(t, "max", "1d")
+        except MoneaError as exc:
+            errors[t] = str(exc)
+    table, row_errors = build_rows(frames, cfg, bench, jobs,
+                                   (lambda k, n, t: progress(k, n, f"replaying {t}")) if progress else None)
+    errors.update(row_errors)
+    if table.empty:
+        raise InsufficientDataError("no bars to calibrate on: check the tickers and the configured dates")
+    meta = {"demo": demo, "universe": universe, "tickers_used": sorted(table["ticker"].unique().tolist()),
+            "errors": errors, "n_rows": len(table), "n_tickers": int(table["ticker"].nunique()),
+            "market": cfg.relative.market}
+    if progress:
+        progress(len(universe), len(universe), "statistics")
+    return run_calibration(table, cfg, meta=meta)

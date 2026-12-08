@@ -29,6 +29,7 @@
 | 7b Watchlist dashboard | `monea scan`: ranked terminal table and one offline HTML page (score gauges, filters, sorting, interactive candlestick chart with swings, S/R, risk plan, harmonic XABCD/PRZ, volume, RSI; evidence panel; dark mode; mobile) | ✅ |
 | 7c Local GUI | `monea gui`: browser interface on 127.0.0.1 (watchlists, scans, backtests), cookie + header + Host checks, CSP; `--demo` synthetic data on every command | ✅ |
 | 8.0–8.2 Cache, relative strength, correlation | See `docs/PHASE8_PLAN.md`: on-disk cache; market/sector regression with residual strength (weight 0 until calibrated); watchlist correlation and effective bets | ✅ |
+| 8.3 Calibration | `monea calibrate`: bar-by-bar replay, development / selection / holdout with embargo, block-bootstrap intervals, track record next to scores when settings match | ✅ |
 | 8 Calibration | Use walk-forward results across a universe of tickers to tune scoring weights out-of-sample; only then consider showing empirical hit rates next to scores | ⏳ next |
 
 ## 3. Design decisions
@@ -36,7 +37,7 @@
 - **Causality by construction.** Swings carry `confirmed_at`; structure and pattern scans only use swings confirmed at or before the bar evaluated. `analyze(df.iloc[:k+1])` is exactly the report at bar `k`, which is what the backtester will rely on.
 - **Category averaging.** Correlated readings (MACD + RSI) are averaged inside their category before weighting, so they cannot outvote an independent category.
 - **Opportunistic evidence.** No harmonic pattern / no range extreme is not evidence against a direction; those categories only enter the denominator when present.
-- **No probability language.** Scores are labelled heuristic everywhere until Phase 8 calibrates them.
+- **No probability language.** Scores are labelled heuristic everywhere. The calibration's track record describes the past and is never phrased as a probability.
 - **Regime as two axes.** Trend (bullish / bearish / ranging) and volatility (high / normal / low) are independent and both reported.
 - **Precomputed causal context.** `build_context` computes every series once; `analyze_at(ctx, i)` reads bar *i*. A test asserts it equals `analyze(df.iloc[:i+1])` exactly, which makes per-bar backtesting ~9× faster (3.4 vs 31 ms per bar on 1,500 bars) without trusting it blindly.
 - **Conservative fills.** Next-open execution, stop-before-target, gap fills at the open, costs on every fill.

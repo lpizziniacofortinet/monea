@@ -477,7 +477,7 @@ footer a { color: inherit; }
         <dt>60 bars</dt><dd class="${tone(r.r60)}">${pct(r.r60)}</dd>
         <dt>Stock-specific volatility</dt><dd>${fmt((r.idioVol || 0) * 100, 0)}% a year</dd>
       </dl>
-      <p class="small muted">Sector benchmark: ${esc(r.sector || "none")}; ${esc(r.sectorNote)}. Shown for context; it does not change the score until calibration has measured it.</p>`;
+      <p class="small muted">Sector benchmark: ${esc(r.sector || "none")}; ${esc(r.sectorNote)}. ${r.scored ? "Part of the score (its weight is above 0)." : "Shown for context; it does not change the score (weight 0)."}</p>`;
   }
 
   function headline(s) {
@@ -510,6 +510,7 @@ footer a { color: inherit; }
         <div class="split" aria-hidden="true"><span style="width:${(100 * (s.bullish || 0)) / tot}%;background:var(--bull)"></span><span style="width:${(100 * (s.bearish || 0)) / tot}%;background:var(--bear)"></span></div>
         <p class="small muted">Bullish evidence ${fmt(s.bullish, 1)}, bearish ${fmt(s.bearish, 1)}, coverage ${fmt((s.coverage || 0) * 100, 0)}%. The score measures agreement between signals; it is not a probability.</p>
         ${s.reasons.slice(1).map((r) => `<p class="small">${esc(r)}</p>`).join("")}
+        ${s.history ? `<h3>Track record</h3><p class="small">${esc(s.history)}</p>` : s.historyNote ? `<p class="small muted">Track record not shown: ${esc(s.historyNote)}</p>` : ""}
 
         <h3>Supporting</h3>${evList(s.supporting, "Nothing supports a direction.")}
         <h3>Conflicting</h3>${evList(s.conflicting, "No conflicting evidence.")}

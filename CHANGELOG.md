@@ -6,6 +6,34 @@ All notable changes to Monea. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-08
+
+### Added
+- Calibration (Phase 8.3), `monea calibrate`: replays the analysis bar by bar over a
+  fixed universe of about 50 large caps and 3 index ETFs (2016–2025) and records what
+  followed each bar: 5/10/20-bar returns, also beyond SPY, best and worst excursion, and
+  whether the risk plan's target or stop came first.
+  - Development 2016–2021 fits non-negative category weights (also by walk-forward,
+    year by year); selection 2022–2023 decides whether they replace the current ones,
+    only if they win by more than the block-bootstrap uncertainty; categories
+    indistinguishable from zero on both get weight 0; the 2024–2025 holdout is measured
+    once, at the end. A 20-bar embargo keeps outcomes from crossing period boundaries.
+  - Reliability table by score band, rank correlation per category, harmonic table,
+    95% intervals from a date-block bootstrap, Benjamini–Hochberg flags, small samples
+    marked "insufficient sample".
+  - Writes `~/.monea/calibration.json` (synthetic runs: `calibration-demo.json`) and a
+    self-contained HTML report.
+- Reports, the dashboard and the GUI show a one-line track record next to the score
+  ("Historically (2016–2025, …): … went this way 56% of the time (95% CI …)"), only when
+  a calibration exists for the same Monea version and settings. After any data-driven
+  change the line quotes the holdout only.
+
+### Changed
+- Completed harmonic patterns are scanned once per series instead of at every bar
+  (same results, about 9× faster bar-by-bar analysis and backtests).
+- The relative-strength text says whether it is part of the score, which depends on its
+  weight.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added

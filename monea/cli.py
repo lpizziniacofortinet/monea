@@ -3,6 +3,7 @@
     monea TICKER [TICKER ...]            analysis report (default command)
     monea scan TICKER [TICKER ...]       ranked watchlist + interactive HTML dashboard
     monea backtest TICKER [TICKER ...]   backtest + out-of-sample validation
+    monea calibrate                      measure what followed each score in the past (Phase 8.3)
     monea gui                            local browser GUI for all of the above
     monea cache info|clear               inspect or clear downloaded price data
 """
@@ -47,7 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-V", "--version", action="version", version=f"monea {__version__}")
     _common(p)
     p.epilog = ("Other commands: 'monea scan --help' (watchlist dashboard), 'monea backtest --help', "
-                "'monea gui' (browser interface), 'monea cache info|clear'.")
+                "'monea gui' (browser interface), 'monea calibrate --help', 'monea cache info|clear'.")
     return p
 
 
@@ -140,7 +141,9 @@ def run_scan(args: argparse.Namespace) -> int:
         label = f"loading {t}" if k == 0 else f"[{k}/{n}] {t}"
         print(f"\r{label:<40}", end="", file=sys.stderr, flush=True)
 
-    outcome = scan_tickers(tickers, cfg, _loader(args), progress)
+    from monea.calibration.store import load_calibration
+
+    outcome = scan_tickers(tickers, cfg, _loader(args), progress, load_calibration(cfg, args.demo))
     print("\r" + " " * 40 + "\r", end="", file=sys.stderr)
     items, errors = outcome.items, outcome.errors
     if args.plot:
@@ -211,7 +214,11 @@ def _loader(args: argparse.Namespace):
 
 
 def run_analysis(args: argparse.Namespace) -> int:
+    from monea.calibration.store import load_calibration
+    from monea.services import attach_history
+
     cfg = _config(args)
+    calibration = load_calibration(cfg, args.demo)
     results, exit_code = [], 0
     for ticker in args.tickers:
         try:
@@ -219,7 +226,7 @@ def run_analysis(args: argparse.Namespace) -> int:
 
             df, report = _loader(args)(ticker, cfg.data.period, cfg.data.interval)
             bench, _ = load_benchmarks([ticker], cfg, _loader(args))
-            a = analyze(df, cfg, ticker=ticker, data_report=report, benchmarks=bench)
+            a = attach_history(analyze(df, cfg, ticker=ticker, data_report=report, benchmarks=bench), *calibration)
         except MoneaError as exc:
             log.error("analysis failed", extra={"ctx": {"ticker": ticker, "error": str(exc)}})
             print(f"[{ticker}] error: {exc}", file=sys.stderr)
@@ -285,8 +292,77 @@ def run_backtest_cmd(args: argparse.Namespace) -> int:
     return exit_code
 
 
+def build_calibrate_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="monea calibrate",
+        description="Replay the analysis bar by bar over about 50 large caps (2016-2025) and measure what "
+                    "followed each score. Weights are fitted on 2016-2021, adopted only if they win on "
+                    "2022-2023, and 2024-2025 is measured once at the end. Takes a few minutes; downloads "
+                    "are cached.",
+    )
+    p.add_argument("tickers", nargs="*", help="Tickers to use instead of the built-in universe")
+    p.add_argument("--jobs", type=int, default=0, help="Parallel processes (default: number of CPUs)")
+    p.add_argument("--runs", type=int, help="Bootstrap resamples (default 1000)")
+    p.add_argument("--html", type=Path, default=Path("monea-calibration.html"),
+                   help="Report to write (default: monea-calibration.html)")
+    p.add_argument("--out", type=Path, help="Where to save the result (default: <monea home>/calibration.json)")
+    p.add_argument("--config", type=Path, help="TOML config file")
+    p.add_argument("--json", action="store_true", help="Print the result as JSON")
+    p.add_argument("--demo", action="store_true", help="Use invented, deterministic prices (offline demo)")
+    p.add_argument("--no-cache", action="store_true", help="Always download fresh data; don't use the cache")
+    p.add_argument("--open", action="store_true", help="Open the report in the default browser")
+    p.add_argument("--log-level", default="WARNING")
+    p.add_argument("--log-json", action="store_true")
+    return p
+
+
+def run_calibrate(args: argparse.Namespace) -> int:
+    import os
+    from dataclasses import replace
+
+    from monea.calibration.store import calibration_path, json_ready, save_calibration
+    from monea.reporting.calibration_report import calibration_html, calibration_text
+    from monea.services import calibrate
+
+    cfg = load_config(args.config)
+    if args.runs:
+        cfg = replace(cfg, calibration=replace(cfg.calibration, bootstrap_runs=args.runs))
+    args.period = args.interval = None
+
+    def progress(k: int, n: int, label: str) -> None:
+        print(f"\r{label[:60]:<60}", end="", file=sys.stderr, flush=True)
+
+    try:
+        result = calibrate(cfg, _loader(args), args.tickers or None, args.jobs or os.cpu_count() or 1,
+                           progress, args.demo)
+    except (MoneaError, ValueError) as exc:
+        print(f"\nCalibration failed: {exc}", file=sys.stderr)
+        return 1
+    print("\r" + " " * 60 + "\r", end="", file=sys.stderr)
+    result = json_ready(result)
+    out = save_calibration(result, args.out or calibration_path(args.demo))
+    args.html.parent.mkdir(parents=True, exist_ok=True)
+    args.html.write_text(calibration_html(result), encoding="utf-8")
+    if args.json:
+        print(json.dumps(result, indent=1))
+    else:
+        print(calibration_text(result))
+        for t, e in result.get("errors", {}).items():
+            print(f"[{t}] skipped: {e}", file=sys.stderr)
+    print(f"\nSaved {out}\nReport written to {args.html.resolve()}", file=sys.stderr)
+    if args.open:
+        import webbrowser
+
+        webbrowser.open(args.html.resolve().as_uri())
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "calibrate":
+        args = build_calibrate_parser().parse_args(argv[1:])
+        configure_logging(args.log_level, args.log_json)
+        return run_calibrate(args)
     if argv and argv[0] == "cache":
         from monea.data.cache import cache_info, clear_cache
 
