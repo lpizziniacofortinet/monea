@@ -336,12 +336,14 @@ footer a { color: inherit; }
     out += `</svg>`;
     $("#corr-map").innerHTML = out;
   }
+  const PER_BAR = { "1h": "hourly", "4h": "4-hour", "1d": "daily", "1wk": "weekly" }[DATA.interval] || "per-bar";
+  document.querySelector('.corr-mode[data-mode="raw"]').textContent = `${PER_BAR[0].toUpperCase()}${PER_BAR.slice(1)} returns`;
   if (C && C.tickers.length >= 2) {
     $("#corr").hidden = false;
     $("#corr-sentence").textContent = C.sentence;
     if (!C.residual) document.querySelector('.corr-mode[data-mode="residual"]').hidden = true;
     const dropped = Object.entries(C.dropped || {});
-    $("#corr-note").textContent = `Correlation of daily returns over the last ${C.nObs} bars` +
+    $("#corr-note").textContent = `Correlation of ${PER_BAR} returns over the last ${C.nObs} bars` +
       (C.residual ? `; "after removing the market" takes out each ticker's ${C.market} component first, which shows the bets that really overlap.` : ".") +
       (dropped.length ? ` Left out: ${dropped.map(([k, v]) => `${k} (${v})`).join("; ")}.` : "") +
       " Descriptive only.";
@@ -351,6 +353,10 @@ footer a { color: inherit; }
       drawCorr();
     }));
     drawCorr();
+  } else if (DATA.correlationNote) {
+    $("#corr").hidden = false;
+    $("#corr-sentence").textContent = DATA.correlationNote;
+    document.querySelector("#corr .controls").hidden = true;
   }
 
   // ---------- filters & sorting ----------

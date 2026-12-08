@@ -187,6 +187,7 @@ def render_dashboard(
     generated: datetime | None = None,
     demo: bool = False,
     correlation: Any | None = None,
+    correlation_note: str | None = None,
 ) -> str:
     """Return the complete HTML document."""
     cfg = config or MoneaConfig()
@@ -200,6 +201,7 @@ def render_dashboard(
         "items": [item_payload(i, cfg) for i in items],
         "errors": [{"ticker": k, "error": v} for k, v in (errors or {}).items()],
         "correlation": correlation_payload(correlation),
+        "correlationNote": correlation_note,
     }
     data = json.dumps(payload, allow_nan=False, separators=(",", ":")).replace("</", "<\\/")
     html = _asset("dashboard.html")

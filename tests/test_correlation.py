@@ -82,3 +82,51 @@ def test_scan_reports_correlation_in_text_json_and_dashboard(capsys, tmp_path, m
     assert json.loads(capsys.readouterr().out)["correlation"]["effectiveBets"] > 1
     # filter chips are scoped: the correlation buttons must not count as filters
     assert 'querySelectorAll(".chip")' not in html
+
+
+def test_a_ticker_on_different_bar_times_is_dropped_not_fatal():
+    # The 4h scan that showed no correlation at all: 16 tickers on 09:30/13:30 ET bars, one on other times.
+    rng = np.random.default_rng(3)
+    days = pd.bdate_range("2026-06-01", periods=120, tz="America/New_York")
+    aligned = days.map(lambda d: d + pd.Timedelta(hours=9, minutes=30)).append(
+        days.map(lambda d: d + pd.Timedelta(hours=13, minutes=30))).sort_values()
+    shifted = days.map(lambda d: d + pd.Timedelta(hours=7)).append(
+        days.map(lambda d: d + pd.Timedelta(hours=11))).append(
+        days.map(lambda d: d + pd.Timedelta(hours=15))).sort_values()
+    common = rng.normal(0, 0.01, len(aligned))
+    closes = {f"T{k}": pd.Series(100 * np.exp(np.cumsum(common + rng.normal(0, 0.01, len(aligned)))), index=aligned)
+              for k in range(16)}
+    closes["ODD"] = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, 0.01, len(shifted)))), index=shifted)
+    v = watchlist_correlation(closes)
+    assert v is not None
+    assert "ODD" in v.dropped and "ODD" not in v.tickers
+    assert len(v.tickers) == 16 and v.n_obs == 120
+
+
+def test_scan_explains_a_missing_correlation_view():
+    from monea.config import MoneaConfig
+    from monea.data.validation import ValidationReport
+    from monea.services import scan_tickers
+    from tests.conftest import ohlcv_from_close
+
+    rng = np.random.default_rng(4)
+
+    def loader(ticker, period, interval):
+        start = "2025-01-01" if ticker == "AAA" else "2025-01-01 12:00"  # never the same bar times
+        close = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, 300)))
+        return ohlcv_from_close(close, start=start), ValidationReport()
+
+    out = scan_tickers(["AAA", "BBB"], MoneaConfig(), loader)
+    assert out.correlation is None
+    assert out.correlation_note and "same times" in out.correlation_note
+
+
+def test_flat_prices_are_reported_as_the_reason_not_missing_bars():
+    from monea.market.correlation import correlation_or_reason
+
+    idx = pd.bdate_range("2026-01-01", periods=150)
+    flat = {t: pd.Series(100.0, index=idx) for t in ("AAA", "BBB", "CCC")}
+    flat["DDD"] = pd.Series(100 * np.exp(np.cumsum(np.random.default_rng(1).normal(0, 0.01, 150))), index=idx)
+    view, why = correlation_or_reason(flat)
+    assert view is None
+    assert "fewer than two tickers moved" in why and "AAA (price did not move" in why

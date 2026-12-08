@@ -10,6 +10,22 @@ All notable changes to Monea. The format follows
 - `--open` and `monea gui` now open the Windows browser when Monea runs under WSL
   (`wslview` if installed, else `explorer.exe`), instead of failing with "Failed to find
   default application". If no browser can be opened, Monea says where the file is.
+- 4-hour bars now start at the session open (09:30 and 13:30 for US stocks) instead of at
+  midnight of whatever time zone the data arrived in; a missing opening bar leaves a gap
+  rather than shifting the day. A ticker delivered in UTC got
+  different bar times from the others, which removed the correlation view from a whole
+  `--interval 4h` scan. 4-hour bars of US stocks therefore change slightly (previously
+  08:00 and 12:00 New York time).
+- The correlation view uses the bar times most tickers share and leaves out a ticker whose
+  bars don't line up, with a note, instead of disappearing. When it can't be shown, the
+  terminal and the dashboard give the actual reason (no shared bar times, or prices
+  that didn't move).
+- The correlation view names the bar size ("4-hour returns") instead of always saying "daily".
+
+### Changed
+- Calibration docs and the note in every calibration output now say how the default
+  universe was chosen: by hand in 2026, not by a rule applied as of 2016, so it adds
+  hindsight to survivorship bias, and which results that flatters most.
 
 ## [0.7.0] - 2026-12-08
 

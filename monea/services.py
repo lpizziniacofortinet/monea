@@ -80,6 +80,7 @@ class ScanOutcome:
     items: list[Any]  # monea.reporting.html.ScanItem, ranked
     errors: dict[str, str] = field(default_factory=dict)
     correlation: Any | None = None  # monea.market.correlation.CorrelationView
+    correlation_note: str | None = None  # why the correlation view is missing, when it is
 
 
 def attach_history(a: Analysis, calibration: dict[str, Any] | None, note: str | None = None) -> Analysis:
@@ -120,11 +121,11 @@ def scan_tickers(
             log.error("scan failed", extra={"ctx": {"ticker": ticker, "error": str(exc)}})
             errors[ticker] = str(exc)
     items.sort(key=lambda i: rank_key(i.analysis))
-    from monea.market.correlation import watchlist_correlation
+    from monea.market.correlation import correlation_or_reason
 
     market = cfg.relative.market
-    corr = watchlist_correlation({i.ticker: i.df["Close"] for i in items}, bench.get(market), market)
-    return ScanOutcome(items, errors, corr)
+    corr, note = correlation_or_reason({i.ticker: i.df["Close"] for i in items}, bench.get(market), market)
+    return ScanOutcome(items, errors, corr, note if len(items) >= 2 else None)
 
 
 @dataclass

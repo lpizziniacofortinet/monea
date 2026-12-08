@@ -157,7 +157,8 @@ def run_scan(args: argparse.Namespace) -> int:
         from monea.reporting.html import correlation_payload
 
         payload: dict[str, Any] = {"ranked": [to_dict(i.analysis) for i in items], "errors": errors,
-                                   "correlation": correlation_payload(outcome.correlation)}
+                                   "correlation": correlation_payload(outcome.correlation),
+                                   "correlation_note": outcome.correlation_note}
         if args.demo:
             payload.update(_DEMO_JSON)
         print(json.dumps(_json_safe(payload),
@@ -168,11 +169,14 @@ def run_scan(args: argparse.Namespace) -> int:
         print(scan_table([(i.ticker, i.analysis) for i in items]))
         if outcome.correlation is not None:
             print("\n" + outcome.correlation.sentence())
+        elif outcome.correlation_note:
+            print("\n" + outcome.correlation_note)
         for t, e in errors.items():
             print(f"[{t}] error: {e}", file=sys.stderr)
     if not args.no_html:
         args.html.parent.mkdir(parents=True, exist_ok=True)
-        args.html.write_text(render_dashboard(items, errors, cfg, demo=args.demo, correlation=outcome.correlation),
+        args.html.write_text(render_dashboard(items, errors, cfg, demo=args.demo, correlation=outcome.correlation,
+                                                  correlation_note=outcome.correlation_note),
                              encoding="utf-8")
         print(f"\nDashboard written to {args.html.resolve()}", file=sys.stderr)
         if args.open:
