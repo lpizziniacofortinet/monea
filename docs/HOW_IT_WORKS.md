@@ -558,7 +558,11 @@ stock return = α + β_market × market return + β_sector × (sector return wit
   (`.DE` → DAX, `.MI` → FTSE MIB, `.PA` → CAC 40, …).
 * **Sector (US stocks):** whichever SPDR sector ETF best explains what the market
   doesn't. It's chosen from past data and re-checked every quarter, or set it yourself
-  in the config (`[relative.sector_map]` with `PANW = "XLK"`).
+  in the config (`[relative.sector_map]` with `PANW = "XLK"`). An automatic pick must
+  correlate at least 0.3 with the stock once the market is removed
+  (`sector_min_corr`). The best of eleven weak fits is usually noise, such as a
+  cybersecurity stock "matching" financials at 0.2, so below that the stock is
+  compared with the market alone and the note names the ETF that came closest.
 * **Residual:** the day's return minus what the betas predicted, with betas
   estimated only from earlier bars. The stock's own drift (α) is kept in it on
   purpose, so a stock that keeps outperforming shows positive relative strength

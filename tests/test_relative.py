@@ -155,3 +155,41 @@ def test_lone_auto_sector_needs_a_positive_fit_but_configured_one_is_kept():
     assert auto.sector is None and auto.beta_sector is None  # falls back to market only
     fixed = snapshot(compute_relative(stock, px(mkt), only, RelativeConfig(), "SPY", "configured"), n - 1)
     assert fixed.sector == "XLE" and fixed.beta_sector < 0  # the user's explicit choice is respected
+
+
+def _factor_world(load: float, n: int = 600, seed: int = 11):
+    rng = np.random.default_rng(seed)
+    idx = pd.bdate_range("2022-01-03", periods=n)
+    mkt, f, g = rng.normal(0, 0.01, n), rng.normal(0, 0.008, n), rng.normal(0, 0.008, n)
+    px = lambda r: pd.Series(100 * np.exp(np.cumsum(r)), index=idx)  # noqa: E731
+    stock = px(mkt + load * f + rng.normal(0, 0.008, n))
+    return stock, px(mkt), {"XLF": px(mkt + f), "XLE": px(mkt + g)}, n
+
+
+def test_weak_best_sector_fit_falls_back_to_market_only_and_names_the_closest():
+    stock, spy, sectors, n = _factor_world(load=0.15)  # a faint link: correlation around 0.15
+    rs = snapshot(compute_relative(stock, spy, sectors, RelativeConfig(), "SPY", "auto"), n - 1)
+    assert rs.sector is None and rs.beta_sector is None
+    assert "closest: XLF" in rs.sector_note and "market alone" in rs.sector_note
+
+
+def test_clear_sector_fit_is_used_and_threshold_is_configurable():
+    stock, spy, sectors, n = _factor_world(load=1.0)
+    rs = snapshot(compute_relative(stock, spy, sectors, RelativeConfig(), "SPY", "auto"), n - 1)
+    assert rs.sector == "XLF" and "best fit" in rs.sector_note
+    weak, spy, sectors, n = _factor_world(load=0.15)
+    loose = RelativeConfig(sector_min_corr=0.0)
+    assert snapshot(compute_relative(weak, spy, sectors, loose, "SPY", "auto"), n - 1).sector == "XLF"
+    fixed = snapshot(compute_relative(weak, spy, sectors, RelativeConfig(), "SPY", "configured"), n - 1)
+    assert fixed.sector == "XLF"  # a configured sector is used whatever its fit
+
+
+def test_no_sector_result_is_kept_until_the_next_scheduled_reselection(monkeypatch):
+    stock, spy, sectors, n = _factor_world(load=0.15)
+    calls = []
+    real = np.corrcoef
+    monkeypatch.setattr(np, "corrcoef", lambda *a, **k: calls.append(1) or real(*a, **k))
+    cfg = RelativeConfig()
+    compute_relative(stock, spy, sectors, cfg, "SPY", "auto")
+    searches = len(calls) / len(sectors)
+    assert searches <= (n - cfg.min_obs) / cfg.reselect_every + 2  # ~8 searches, not one per bar (~480)

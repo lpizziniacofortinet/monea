@@ -17,13 +17,17 @@ as positive relative strength instead of being absorbed into α.
 The sector ETF is chosen from the data (highest correlation between the stock's
 and the sector's market-adjusted returns) and re-chosen every
 ``reselect_every`` bars, always using only past data, unless a mapping is
-configured. Everything here is causal: values at bar ``i`` use bars ``<= i``.
+configured. The best candidate is used only if that correlation reaches
+``sector_min_corr``: the best of eleven weak fits is usually noise (a
+cybersecurity stock "matching" financials at 0.2), so the stock is then
+compared with the market alone, and the note says which ETF came closest.
+Everything here is causal: values at bar ``i`` use bars ``<= i``.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -84,6 +88,9 @@ class RelativeSeries:
     sector_corr: np.ndarray
     sector_reason: str
     periods_per_year: float
+    # When no sector was used: the closest automatic candidate and its correlation (too weak to use).
+    rejected: list[str | None] = field(default_factory=list)
+    rejected_corr: np.ndarray | None = None
 
 
 def compute_relative(
@@ -105,6 +112,10 @@ def compute_relative(
     chosen_by_bar: list[str | None] = [None] * n
     chosen: str | None = None
     corr_val = np.nan
+    weak: str | None = None  # best automatic candidate rejected as too weak
+    weak_c = np.nan
+    rejected_by_bar: list[str | None] = [None] * n
+    rcorr = nan.copy()
     last_sel = -10**9
     w = cfg.window
 
@@ -115,7 +126,9 @@ def compute_relative(
         if ok.sum() < cfg.min_obs:
             continue
         # (re)select the sector on this past window only
-        if sectors and (chosen is None or i - last_sel >= cfg.reselect_every):
+        # Selection runs on a fixed cadence, also when the last one found no sector: "none fits" is a
+        # result to keep until the next scheduled check, not a reason to search again every bar.
+        if sectors and i - last_sel >= cfg.reselect_every:
             best, best_c = None, -np.inf
             e = y[ok] - _beta(y[ok], x[ok]) * x[ok]
             for name, s_all in sectors.items():
@@ -131,12 +144,13 @@ def compute_relative(
                 if c > best_c:
                     best, best_c = name, c
             del e
-            # An automatically chosen sector must add explanatory power (positive fit), even when only
-            # one candidate loaded; only an explicitly configured sector is used regardless of its fit.
-            if best is not None and (sector_reason == "configured" or best_c > 0):
-                chosen, corr_val = best, best_c
+            # An automatically chosen sector must fit clearly (sector_min_corr), even when only one
+            # candidate loaded; only an explicitly configured sector is used regardless of its fit.
+            if best is not None and (sector_reason == "configured" or best_c >= max(cfg.sector_min_corr, 1e-12)):
+                chosen, corr_val, weak, weak_c = best, best_c, None, np.nan
             else:
                 chosen, corr_val = None, np.nan
+                weak, weak_c = (best, best_c) if best is not None and np.isfinite(best_c) else (None, np.nan)
             last_sel = i
 
         cols = [np.ones(int(ok.sum())), x[ok]]
@@ -163,6 +177,8 @@ def compute_relative(
         nobs[i] = mask.sum()
         chosen_by_bar[i] = chosen if len(coef) > 2 else None
         scorr[i] = corr_val if len(coef) > 2 else np.nan
+        if len(coef) <= 2 and weak is not None:
+            rejected_by_bar[i], rcorr[i] = weak, weak_c
         # out-of-sample residual for bar i, with betas estimated strictly before it
         if np.isfinite(r[i]) and np.isfinite(m[i]):
             implied = coef[1] * m[i]
@@ -174,7 +190,7 @@ def compute_relative(
             resid[i] = r[i] - implied
 
     return RelativeSeries(idx, market_symbol, beta_m, beta_s, r2, resid, rstd, nobs, chosen_by_bar, scorr,
-                          sector_reason, periods_per_year)
+                          sector_reason, periods_per_year, rejected_by_bar, rcorr)
 
 
 @dataclass(frozen=True)
@@ -226,7 +242,14 @@ def snapshot(rs: RelativeSeries, i: int) -> RelativeStrength | None:
         z = float(r20.sum() / (rs.resid_std[i] * math.sqrt(20)))
     sector = rs.sector[i]
     if sector is None:
-        note = rs.sector_reason if rs.sector_reason != "auto" else "no sector ETF fitted better than the market alone"
+        weak = rs.rejected[i] if i < len(rs.rejected) else None
+        if rs.sector_reason != "auto":
+            note = rs.sector_reason
+        elif weak is not None and rs.rejected_corr is not None and np.isfinite(rs.rejected_corr[i]):
+            note = (f"no sector ETF fits clearly (closest: {weak}, correlation {rs.rejected_corr[i]:.2f} after "
+                    "removing the market); compared with the market alone")
+        else:
+            note = "no sector ETF fitted better than the market alone"
     elif rs.sector_reason == "configured":
         note = "configured"
     else:
