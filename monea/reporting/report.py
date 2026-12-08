@@ -46,7 +46,13 @@ def _relative_lines(a: Analysis) -> list[str]:
             f"- Sector benchmark: {r.sector or 'none'}; {r.sector_note}",
             f"- Beyond what the benchmarks implied: 5 bars {pc(r.resid_5)}, 20 bars {pc(r.resid_20)}, "
             f"60 bars {pc(r.resid_60)}; stock-specific volatility {r.idio_vol:.0%} a year",
-            "- Shown for context; not part of the score until calibration measures it"]
+            "- Part of the score (its weight is above 0)" if _relative_scored(a)
+            else "- Shown for context; not part of the score (weight 0)"]
+
+
+def _relative_scored(a: Analysis) -> bool:
+    s = a.signal
+    return any(e.category == "relative" for e in [*s.supporting, *s.conflicting, *s.neutral])
 
 
 def to_dict(a: Analysis) -> dict[str, Any]:
@@ -80,6 +86,7 @@ def to_dict(a: Analysis) -> dict[str, Any]:
             "reasons": a.regime.reasons,
         },
         "relative": _relative_dict(a),
+        "history": {"line": a.history, "note": a.history_note},
         "structure": {
             "trend": a.structure.trend,
             "reasons": a.structure.reasons,
@@ -154,6 +161,10 @@ def to_text(a: Analysis) -> str:
         f"Confluence: bullish {s.bullish_score:.1f} vs bearish {s.bearish_score:.1f}",
     ]
     lines += [f"- {r}" for r in s.reasons]
+    if a.history:
+        lines += [f"- {a.history}"]
+    elif a.history_note:
+        lines += [f"- Historical record not shown: {a.history_note}"]
     lines += ["", f"## Regime: {a.regime.label}"] + [f"- {r}" for r in a.regime.reasons]
     lines += ["", f"## Structure: {a.structure.trend}"] + [f"- {r}" for r in a.structure.reasons]
     lines += _relative_lines(a)

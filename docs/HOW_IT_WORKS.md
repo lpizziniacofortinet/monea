@@ -28,7 +28,8 @@ the engine itself from synthetic data (`python docs/scripts/make_figures.py`).
 16. [The browser interface](#16-the-browser-interface)
 17. [Relative strength: is it the stock, or the market?](#17-relative-strength-is-it-the-stock-or-the-market)
 18. [How a watchlist moves together](#18-how-a-watchlist-moves-together)
-19. [Glossary](#19-glossary)
+19. [Calibration: what followed each score](#19-calibration-what-followed-each-score)
+20. [Glossary](#20-glossary)
 
 ---
 
@@ -609,7 +610,83 @@ and listed underneath; the market index itself has no residual and shows "n/a" i
 second view. Like everything in Monea this describes the list; it says nothing about
 what to hold.
 
-## 19. Glossary
+## 19. Calibration: what followed each score
+
+The score says how much the evidence agrees. `monea calibrate` measures how often that
+agreement was followed by the move it leaned towards:
+
+```bash
+monea calibrate                 # real prices (Yahoo, cached); a few minutes the first time
+monea calibrate --demo --open   # the same pipeline on synthetic prices
+```
+
+![Calibration report (demo data)](images/calibration_report.png)
+
+**What is measured.** For each of about 50 large caps and 3 index ETFs, Monea replays
+its own analysis at every daily bar from 2016 to 2025 (with `analyze_at`, the same
+causal view the backtester uses, so a bar only ever sees the bars before it). For each
+bar it records the score, each category's reading and what happened over the **next**
+20 bars: the return, the return beyond SPY, the best and worst excursion, and whether the
+risk plan's target or stop was touched first.
+
+**Three periods that never mix.** Choosing weights and showing how well they work on the
+same years would overstate the result, so the years are split:
+
+| Period | Years | Used for |
+|---|---|---|
+| Development | 2016–2021 | Fitting category weights |
+| Selection | 2022–2023 | Deciding whether fitted weights replace the current ones |
+| Holdout | 2024–2025 | Measured once, after every decision |
+
+* **Embargo.** An outcome looks 20 bars ahead, so a row at the end of development would
+  contain prices from selection. Rows whose outcome crosses a boundary are dropped.
+* **Walk-forward inside development.** Each year from 2018 is scored with weights fitted
+  only on the years before it. This measures the tuning procedure, not one lucky fit.
+* **Adoption.** Fitted weights replace the current ones only if they beat them on
+  selection by more than the bootstrap uncertainty. A category whose correlation with the
+  outcome is indistinguishable from zero on both development and selection gets weight 0
+  (a category with fewer than 30 readings is left as it is: too little data proves nothing).
+  Fitted weights are printed as a `[scoring.weights]` block for your config; Monea never
+  changes your settings by itself.
+
+**Honest uncertainty.**
+
+* Consecutive 20-bar outcomes overlap, and stocks move together on the same day. Treating
+  each row as independent would make every interval far too narrow, so 95% intervals come
+  from a **block bootstrap**: blocks of 20 consecutive trading days are resampled, keeping
+  every ticker of a day together.
+* Many bands and categories are tested at once, so the report marks which results survive
+  a **Benjamini–Hochberg** correction (filled marks in the charts; hollow ones don't).
+* Fewer than 30 cases is "insufficient sample". Harmonic patterns get their own table
+  because their counts are small.
+* The universe is today's survivors, which flatters long-only results; every output says
+  so.
+
+**The track record next to a score.** Once a calibration exists, reports, the dashboard
+and the GUI add one line under the verdict, for the score band the current score falls in:
+
+> Historically (2016–2025, 58 tickers, n = 4,322): the 20-bar return beyond the market went
+> this way 56% of the time (95% CI 52%–60%) for scores −100 to −60. History, not a
+> probability for the next move.
+
+* If nothing was chosen from the data (current weights kept, nothing set to 0), the whole
+  2016–2025 record is fair. After **any** data-driven change, the line quotes only the
+  2024–2025 holdout, the one period that played no part in the choice, and says so.
+* The line only appears while the calibration describes your current settings: the saved
+  file carries a hash of every setting that changes the score, and the Monea version. A
+  mismatch hides the line and says why, rather than showing stale numbers.
+* It is the same statement for everyone who sees that score; it describes the past and is
+  never a prediction.
+
+`~/.monea/calibration.json` holds every table in the report plus the dates each stage was
+given (`audit`), so the separation of the periods can be checked. Synthetic runs go to
+`calibration-demo.json` and only ever appear in demo mode. The tests check the guarantees:
+a planted edge is found with an interval covering the true value, pure noise gives
+intervals around 50% and adopts nothing, shuffling dates destroys the result, the fitting
+and selection steps never receive a holdout date, and switching the embargo off lets a
+boundary leak into the fit.
+
+## 20. Glossary
 
 | Term | Meaning |
 |---|---|
@@ -636,3 +713,8 @@ what to hold.
 | **Residual / relative strength** | The part of a stock's return its market and sector don't explain |
 | **Correlation** | How closely two return series move together, from −1 (opposite) to +1 (in step) |
 | **Effective number of bets** | How many independent positions a set of correlated ones amounts to |
+| **Rank correlation (IC)** | Spearman correlation between a reading and the later outcome; 0 = no relation |
+| **Block bootstrap** | Resampling whole blocks of consecutive days to get intervals that respect overlap and co-movement |
+| **Benjamini–Hochberg** | A correction that keeps the share of false discoveries low when many results are tested at once |
+| **Holdout** | Data kept aside and measured once, after every decision |
+| **Embargo** | Rows dropped at a period boundary so no outcome contains prices from the next period |

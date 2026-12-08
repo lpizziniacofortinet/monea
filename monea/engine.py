@@ -37,7 +37,8 @@ from monea.market import (
     structure_snapshot,
 )
 from monea.market.relative import RelativeSeries, RelativeStrength, benchmarks_for, compute_relative, snapshot
-from monea.patterns import HarmonicPattern, SwingResult, detect_swings, find_harmonic_patterns
+from monea.patterns import HarmonicPattern, SwingResult, detect_swings
+from monea.patterns.harmonic import scan_completed, scan_forming
 
 log = logging.getLogger(__name__)
 
@@ -66,6 +67,8 @@ class Analysis:
     warnings: list[str] = field(default_factory=list)
     relative: RelativeStrength | None = None  # Phase 8.1
     relative_note: str | None = None  # why relative strength is missing, if it is
+    history: str | None = None  # Phase 8.3: what followed similar scores in the past (see services.attach_history)
+    history_note: str | None = None  # why the historical record is not shown, if a calibration exists
 
 
 @dataclass
@@ -80,6 +83,18 @@ class AnalysisContext:
     regime: RegimeInputs
     relative: RelativeSeries | None = None
     relative_note: str | None = None
+    _completed: list[HarmonicPattern] | None = field(default=None, repr=False)
+
+    def completed_patterns(self) -> list[HarmonicPattern]:
+        """Every completed pattern over the whole frame, scanned once.
+
+        Confirmed swings form a prefix that only grows, so the patterns knowable at bar ``i``
+        are exactly those whose D was confirmed by ``i`` (``known_at <= i``). Filtering this
+        list is equivalent to rescanning the swings known at ``i``, without the quadratic cost.
+        """
+        if self._completed is None:
+            self._completed = scan_completed(self.swings.swings, self.cfg.harmonic)
+        return self._completed
 
 
 def _relative_context(
@@ -314,8 +329,11 @@ def analyze_at(
     levels = find_levels(recent, ind["close"], tol)
     support, resistance = nearest_levels(levels, ind["close"])
 
+    recent_done = [p for p in ctx.completed_patterns()
+              if p.known_at <= i and i - p.known_at <= cfg.harmonic.recent_bars]
+    found = sorted(recent_done + scan_forming(swings, i, cfg.harmonic), key=lambda p: (-p.known_at, -p.quality))
     relevant = []
-    for p in find_harmonic_patterns(swings, i, cfg.harmonic):
+    for p in found:
         if p.status == "completed":
             if i - p.known_at > cfg.harmonic.recent_bars:
                 continue

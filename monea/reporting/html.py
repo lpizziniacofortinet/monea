@@ -75,6 +75,8 @@ def _relative_payload(a: Analysis, times: list[int], start: int) -> dict[str, An
         "betaMarket": _num(r.beta_market, 2), "betaSector": _num(r.beta_sector, 2), "r2": _num(r.r2, 3),
         "r5": _num(r.resid_5), "r20": _num(r.resid_20), "r60": _num(r.resid_60), "z20": _num(r.z_20, 2),
         "idioVol": _num(r.idio_vol, 3), "summary": r.sentence(a.ticker or "the stock"),
+        "scored": any(e.category == "relative"
+                      for e in [*a.signal.supporting, *a.signal.conflicting, *a.signal.neutral]),
         "path": [[t, round(((1 + float(v)) / base - 1) * 100, 3)] for t, v in zip(times, path, strict=False)],
     }
 
@@ -111,6 +113,7 @@ def item_payload(item: ScanItem, cfg: MoneaConfig) -> dict[str, Any]:
             "direction": s.direction, "score": _num(s.score, 1), "bullish": _num(s.bullish_score, 1),
             "bearish": _num(s.bearish_score, 1), "coverage": _num(s.coverage, 2),
             "actionable": s.actionable, "verdict": s.verdict, "threshold": threshold,
+            "history": a.history, "historyNote": a.history_note,
             "reasons": s.reasons,
             "supporting": [_evidence(e) for e in s.supporting],
             "conflicting": [_evidence(e) for e in s.conflicting],

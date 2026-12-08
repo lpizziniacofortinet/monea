@@ -1,6 +1,7 @@
 # Phase 8 plan: measure the signals, then look at stocks relative to their market
 
-Status: proposed (2026-12-07). Each step below ships as its own pull request.
+Status: 8.0–8.2 shipped in 0.6.0; 8.3 shipped in 0.7.0 (notes on how it was built are at the end of
+the 8.3 section). Each step ships as its own pull request.
 
 ## Why
 
@@ -188,6 +189,23 @@ split by time into three parts that never mix:
 - **The embargo works:** on a synthetic series whose label leaks across a boundary
   without the gap, removing the embargo inflates the selection score, and restoring it
   removes the inflation.
+
+**As built (0.7.0):**
+- The universe is 55 US large caps plus QQQ, IWM and DIA (`[calibration] universe`).
+- Rows are purged rather than counted: a row belongs to a period only if its outcome, 20
+  bars ahead, ends before the next period starts. For daily bars this drops exactly the
+  last 20 bars of each period.
+- A pruning that would switch off every category is not applied (the report says so), and a
+  category with too few readings to judge (under 30) is never pruned.
+- The target-or-stop table uses the actionable signals of the settings the run was made
+  with; it is not recomputed for fitted weights.
+- The track record also requires the same Monea version, and synthetic (`--demo`) runs
+  are saved to a separate file, so they can never appear next to real prices.
+- The embargo test shows the leak it prevents on the development fit: with the embargo
+  switched off (`embargo_bars = 0`), a category that only "knows" outcomes crossing into
+  selection gets weight and inflates the development score; with it, it gets none.
+- Completed harmonic patterns are now scanned once per series, which makes the
+  replay about 9× faster (a few minutes on a laptop for the full universe).
 
 ---
 

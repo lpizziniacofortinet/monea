@@ -80,3 +80,19 @@ z_threshold = 1.0           # |z| of the 20-bar residual needed to count as evid
 
 [relative.sector_map]       # optional: fix a ticker's sector ETF instead of choosing it from the data
 # PANW = "XLK"
+
+[calibration]               # monea calibrate (Phase 8.3); daily bars only
+# universe = ["AAPL", "MSFT", ...]   # default: ~50 US large caps across all sectors + QQQ, IWM, DIA
+start = "2016-01-01"
+development_end = "2021-12-31"   # weights are fitted on development only
+selection_end = "2023-12-31"     # selection decides whether fitted weights are adopted
+holdout_end = "2025-12-31"       # measured once, after every decision
+walk_forward_from = 2018
+horizon = 20                # bars ahead; every statistic uses this outcome
+embargo_bars = 20           # outcomes must end this many bars before the next period starts
+band_edges = [-100, -60, -35, -15, 15, 35, 60, 100]
+block_bars = 20             # block bootstrap: consecutive trading days resampled together
+bootstrap_runs = 1000
+min_n = 30                  # fewer cases -> "insufficient sample"
+fdr = 0.05                  # Benjamini-Hochberg false discovery rate
+seed = 7

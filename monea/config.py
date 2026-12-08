@@ -3,7 +3,7 @@
 Every tunable threshold lives here so that analysis code contains no magic
 numbers. Configs can be loaded from a TOML file whose tables mirror the
 dataclass names (``[swing]``, ``[harmonic]``, ``[regime]``, ``[scoring]``,
-``[risk]``, ``[data]``, ``[backtest]``).
+``[risk]``, ``[data]``, ``[relative]``, ``[backtest]``, ``[calibration]``).
 """
 
 from __future__ import annotations
@@ -143,6 +143,46 @@ class BacktestConfig:
     risk_free_rate: float = 0.0  # annual
 
 
+# About 50 liquid US large caps across all eleven sectors, listed since before 2015, plus index ETFs.
+# Chosen today, so they are survivors: that flatters long-only results (stated in every output).
+CALIBRATION_UNIVERSE = (
+    "AAPL", "MSFT", "NVDA", "ORCL", "CSCO", "ADBE", "INTC", "TXN",  # technology
+    "GOOGL", "META", "DIS", "VZ", "CMCSA", "NFLX",  # communication
+    "AMZN", "HD", "MCD", "NKE", "SBUX", "LOW",  # consumer discretionary
+    "PG", "KO", "PEP", "WMT", "COST",  # consumer staples
+    "XOM", "CVX", "COP", "SLB",  # energy
+    "JPM", "BAC", "WFC", "GS", "BRK-B", "V",  # financials
+    "JNJ", "UNH", "PFE", "MRK", "ABT", "LLY",  # health care
+    "CAT", "HON", "UPS", "GE", "BA", "LMT",  # industrials
+    "APD", "SHW", "NEM",  # materials
+    "NEE", "DUK", "SO",  # utilities
+    "PLD", "AMT",  # real estate
+    "QQQ", "IWM", "DIA",  # index ETFs
+)
+
+
+@dataclass(frozen=True)
+class CalibrationConfig:
+    """Phase 8.3: what happened after Monea showed a given score, measured without look-ahead."""
+
+    universe: tuple[str, ...] = CALIBRATION_UNIVERSE
+    start: str = "2016-01-01"  # first bar evaluated (earlier bars only warm the indicators up)
+    development_end: str = "2021-12-31"  # weights are fitted on development only
+    selection_end: str = "2023-12-31"  # selection decides whether fitted weights are adopted
+    holdout_end: str = "2025-12-31"  # holdout is measured once, after every decision
+    walk_forward_from: int = 2018  # first development year scored out-of-sample by walk-forward
+    horizons: tuple[int, ...] = (5, 10, 20)  # forward returns recorded, in bars
+    horizon: int = 20  # the horizon every statistic and decision uses
+    embargo_bars: int = 20  # a row's label must end this many bars before the next period starts
+    band_edges: tuple[float, ...] = (-100.0, -60.0, -35.0, -15.0, 15.0, 35.0, 60.0, 100.0)
+    block_bars: int = 20  # block bootstrap: consecutive dates resampled together
+    bootstrap_runs: int = 1000
+    min_n: int = 30  # fewer cases -> "insufficient sample"
+    fdr: float = 0.05  # Benjamini-Hochberg false discovery rate
+    fit_candidates: int = 300  # random weight vectors tried before local refinement
+    seed: int = 7
+
+
 @dataclass(frozen=True)
 class MoneaConfig:
     data: DataConfig = field(default_factory=DataConfig)
@@ -153,6 +193,7 @@ class MoneaConfig:
     risk: RiskConfig = field(default_factory=RiskConfig)
     relative: RelativeConfig = field(default_factory=RelativeConfig)
     backtest: BacktestConfig = field(default_factory=BacktestConfig)
+    calibration: CalibrationConfig = field(default_factory=CalibrationConfig)
 
 
 def _merge(obj: Any, overrides: dict[str, Any]) -> Any:
