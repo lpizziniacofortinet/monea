@@ -58,8 +58,10 @@ def open_in_browser(target: Path | str) -> bool:
     """Open a local file (``Path``) or a URL (``str``). Returns False if nothing could open it."""
     if isinstance(target, Path):
         target = target.resolve()
-    if not os.environ.get("BROWSER") and is_wsl() and _open_from_wsl(target):
-        return True
+    if not os.environ.get("BROWSER") and is_wsl():
+        # No Linux fallback here: under WSL, webbrowser would start xdg-open/gio, which report success
+        # before failing with "Failed to find default application", hiding where the file is.
+        return _open_from_wsl(target)
     try:
         return webbrowser.open(target.as_uri() if isinstance(target, Path) else target)
     except webbrowser.Error:

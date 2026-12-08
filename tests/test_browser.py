@@ -53,3 +53,10 @@ def test_failure_says_where_the_file_is(monkeypatch):
     out = io.StringIO()
     browser.open_or_tell(Path("/tmp/r.html"), out)
     assert "open /tmp/r.html yourself" in out.getvalue()
+
+
+def test_wsl_without_windows_launchers_reports_failure_instead_of_trying_xdg_open(monkeypatch, calls, tmp_path):
+    monkeypatch.setattr(browser, "is_wsl", lambda: True)
+    monkeypatch.setattr(browser.shutil, "which", lambda name: None)  # no wslview, Windows interop off
+    assert browser.open_in_browser(tmp_path / "r.html") is False
+    assert calls == []  # webbrowser (xdg-open/gio) not attempted
