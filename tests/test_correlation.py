@@ -119,3 +119,14 @@ def test_scan_explains_a_missing_correlation_view():
     out = scan_tickers(["AAA", "BBB"], MoneaConfig(), loader)
     assert out.correlation is None
     assert out.correlation_note and "same times" in out.correlation_note
+
+
+def test_flat_prices_are_reported_as_the_reason_not_missing_bars():
+    from monea.market.correlation import correlation_or_reason
+
+    idx = pd.bdate_range("2026-01-01", periods=150)
+    flat = {t: pd.Series(100.0, index=idx) for t in ("AAA", "BBB", "CCC")}
+    flat["DDD"] = pd.Series(100 * np.exp(np.cumsum(np.random.default_rng(1).normal(0, 0.01, 150))), index=idx)
+    view, why = correlation_or_reason(flat)
+    assert view is None
+    assert "fewer than two tickers moved" in why and "AAA (price did not move" in why

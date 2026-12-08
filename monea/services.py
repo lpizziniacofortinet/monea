@@ -121,15 +121,11 @@ def scan_tickers(
             log.error("scan failed", extra={"ctx": {"ticker": ticker, "error": str(exc)}})
             errors[ticker] = str(exc)
     items.sort(key=lambda i: rank_key(i.analysis))
-    from monea.market.correlation import watchlist_correlation
+    from monea.market.correlation import correlation_or_reason
 
     market = cfg.relative.market
-    corr = watchlist_correlation({i.ticker: i.df["Close"] for i in items}, bench.get(market), market)
-    note = None
-    if corr is None and len(items) >= 2:
-        note = ("Correlation not shown: fewer than two tickers have at least 60 of the last 120 bars "
-                "at the same times.")
-    return ScanOutcome(items, errors, corr, note)
+    corr, note = correlation_or_reason({i.ticker: i.df["Close"] for i in items}, bench.get(market), market)
+    return ScanOutcome(items, errors, corr, note if len(items) >= 2 else None)
 
 
 @dataclass

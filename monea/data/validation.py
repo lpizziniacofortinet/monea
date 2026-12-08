@@ -131,25 +131,58 @@ def validate_ohlcv(
     return df, report
 
 
+def _session_open(idx: pd.DatetimeIndex, window: int = 11) -> pd.TimedeltaIndex:
+    """Time of day each bar's session opens, per bar.
+
+    A day's own first bar is the open when that time recurs among the ``window`` trading days
+    around it, which keeps every day right across a daylight-saving change in UTC data (the
+    open moves by an hour, and so do the neighbours). A day whose first bar is unusual, such
+    as one missing its opening bar, takes the most common earlier open nearby, so it keeps
+    the 09:30 grid and simply has a gap. Limit: a missing opening bar within a few days of a
+    daylight-saving change can still pick the other side's open.
+    """
+    day = idx.normalize()
+    firsts = pd.Series(idx - day, index=idx).groupby(day).min()
+    secs = firsts.dt.total_seconds().to_numpy()
+    usual = np.empty(len(secs))
+    half = window // 2
+    for k in range(len(secs)):
+        vals, counts = np.unique(secs[max(0, k - half): k + half + 1], return_counts=True)
+        own = secs[k]
+        if counts[vals == own].sum() > 1:  # the day's own first bar is a recurring open: keep it
+            usual[k] = own
+            continue
+        ok = (counts > 1) & (vals <= own)  # otherwise the most common earlier open (ties: the later one)
+        if ok.any():
+            best = counts[ok].max()
+            usual[k] = vals[ok][counts[ok] == best].max()
+        else:
+            usual[k] = own
+    per_day = pd.Series(pd.to_timedelta(usual, unit="s"), index=firsts.index)
+    return pd.TimedeltaIndex(per_day.reindex(day).to_numpy())
+
+
 def resample_ohlcv(df: pd.DataFrame, rule: str) -> pd.DataFrame:
     """Aggregate OHLCV bars to a coarser timeframe (e.g. ``'4h'``).
 
     Bars are labelled by their start time and only built from bars that exist,
     so empty buckets (nights, weekends) are dropped rather than forward-filled.
-    Intraday buckets start at each day's first bar, so tickers trading the same
-    session get the same bar times whatever time zone their data arrives in.
+    Intraday buckets start at the session open (the usual time of a day's first
+    bar), so tickers trading the same session get the same bar times whatever
+    time zone their data arrives in, and a missing opening bar leaves a gap
+    rather than shifting the day.
     """
     agg = {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}
     step = pd.Timedelta(rule)
     if step < pd.Timedelta(days=1) and len(df):
-        # Intraday: anchor each day's buckets on that day's first bar (the session open), not on
+        # Intraday: anchor each day's buckets on the session open (see _session_open), not on
         # midnight of whatever time zone the index happens to be in. Midnight anchoring put a
         # ticker delivered in UTC on different 4h boundaries from one delivered in New York time
         # (09:30-13:30 ET vs 07:00-11:00 ET), so the two could no longer be compared bar by bar.
         idx = df.index
         day = idx.normalize()
-        first = pd.Series(idx, index=idx).groupby(day).transform("min")
-        label = first + ((idx - first) // step) * step
+        label = day + _session_open(idx)
+        label = label + ((idx - label) // step) * step
         out = df.groupby(pd.DatetimeIndex(label, name=idx.name)).agg(agg)
         return out.dropna(subset=["Close"])
     out = df.resample(rule, label="left", closed="left").agg(agg)

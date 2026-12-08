@@ -76,8 +76,23 @@ def watchlist_correlation(
     min_obs: int = 60,
 ) -> CorrelationView | None:
     """Correlation view of the watchlist, or ``None`` with fewer than two usable tickers."""
+    return correlation_or_reason(closes, market_close, market, window, min_obs)[0]
+
+
+def _left_out(dropped: dict[str, str]) -> str:
+    return f" Left out: {'; '.join(f'{t} ({why})' for t, why in dropped.items())}." if dropped else ""
+
+
+def correlation_or_reason(
+    closes: dict[str, pd.Series],
+    market_close: pd.Series | None = None,
+    market: str | None = None,
+    window: int = 120,
+    min_obs: int = 60,
+) -> tuple[CorrelationView | None, str | None]:
+    """``(view, None)``, or ``(None, why the view can't be shown)``."""
     if len(closes) < 2:
-        return None
+        return None, "Correlation needs at least two tickers."
     # Each ticker's returns over its own previous bar, then put side by side. Differencing the
     # merged frame instead would turn every bar next to another ticker's extra timestamp into NaN.
     rets = pd.concat({t: np.log(c.astype(float)).diff() for t, c in closes.items()}, axis=1, sort=True)
@@ -93,14 +108,15 @@ def watchlist_correlation(
             dropped[t] = f"only {have} of the last {len(rets)} shared bars available"
     rets = rets.drop(columns=list(dropped)).dropna()
     if rets.shape[1] < 2 or len(rets) < min_obs:
-        return None
+        return None, (f"Correlation not shown: fewer than two tickers have at least {min_obs} of the last "
+                      f"{window} bars at the same times.{_left_out(dropped)}")
 
     flat = [t for t in rets.columns if rets[t].std() == 0]
     for t in flat:
         dropped[t] = "price did not move in the window"
     rets = rets.drop(columns=flat)
     if rets.shape[1] < 2:
-        return None
+        return None, f"Correlation not shown: fewer than two tickers moved in the window.{_left_out(dropped)}"
 
     raw = np.corrcoef(rets.to_numpy().T)
     residual = eff_res = None
@@ -145,4 +161,4 @@ def watchlist_correlation(
         effective_bets_residual=eff_res, window=window, n_obs=len(rets),
         market=market if residual is not None else None,
         top_pairs=[p for p in pairs[:3] if p[2] > 0.3], dropped=dropped,
-    )
+    ), None
