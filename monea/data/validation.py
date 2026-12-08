@@ -136,7 +136,21 @@ def resample_ohlcv(df: pd.DataFrame, rule: str) -> pd.DataFrame:
 
     Bars are labelled by their start time and only built from bars that exist,
     so empty buckets (nights, weekends) are dropped rather than forward-filled.
+    Intraday buckets start at each day's first bar, so tickers trading the same
+    session get the same bar times whatever time zone their data arrives in.
     """
     agg = {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}
+    step = pd.Timedelta(rule)
+    if step < pd.Timedelta(days=1) and len(df):
+        # Intraday: anchor each day's buckets on that day's first bar (the session open), not on
+        # midnight of whatever time zone the index happens to be in. Midnight anchoring put a
+        # ticker delivered in UTC on different 4h boundaries from one delivered in New York time
+        # (09:30-13:30 ET vs 07:00-11:00 ET), so the two could no longer be compared bar by bar.
+        idx = df.index
+        day = idx.normalize()
+        first = pd.Series(idx, index=idx).groupby(day).transform("min")
+        label = first + ((idx - first) // step) * step
+        out = df.groupby(pd.DatetimeIndex(label, name=idx.name)).agg(agg)
+        return out.dropna(subset=["Close"])
     out = df.resample(rule, label="left", closed="left").agg(agg)
     return out.dropna(subset=["Close"])

@@ -1,6 +1,6 @@
 """How a watchlist moves together (Phase 8.2).
 
-Correlations of daily log returns over a trailing window, computed two ways:
+Correlations of log returns per bar (daily by default) over a trailing window, computed two ways:
 
 * **raw**: as the prices move;
 * **residual**: after removing each ticker's market component (a simple beta to
@@ -78,13 +78,19 @@ def watchlist_correlation(
     """Correlation view of the watchlist, or ``None`` with fewer than two usable tickers."""
     if len(closes) < 2:
         return None
-    frame = pd.concat({t: c for t, c in closes.items()}, axis=1).sort_index()
-    rets = np.log(frame).diff().iloc[-window:]
+    # Each ticker's returns over its own previous bar, then put side by side. Differencing the
+    # merged frame instead would turn every bar next to another ticker's extra timestamp into NaN.
+    rets = pd.concat({t: np.log(c.astype(float)).diff() for t, c in closes.items()}, axis=1, sort=True)
+    # The shared timeline: bar times at least half the tickers have. A ticker whose bars sit at other
+    # times (e.g. intraday data on different boundaries) then shows up as poorly covered, and is
+    # dropped with a note, instead of breaking the view for everyone.
+    need = max(2, -(-rets.shape[1] // 2))
+    rets = rets[rets.notna().sum(axis=1) >= need].iloc[-window:]
     dropped: dict[str, str] = {}
     for t in list(rets.columns):
         have = int(rets[t].notna().sum())
         if have < min_obs:
-            dropped[t] = f"only {have} of the last {window} bars available"
+            dropped[t] = f"only {have} of the last {len(rets)} shared bars available"
     rets = rets.drop(columns=list(dropped)).dropna()
     if rets.shape[1] < 2 or len(rets) < min_obs:
         return None

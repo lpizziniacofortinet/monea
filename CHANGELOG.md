@@ -6,6 +6,17 @@ All notable changes to Monea. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- 4-hour bars now start at each day's first bar (09:30 and 13:30 for US stocks) instead of
+  at midnight of whatever time zone the data arrived in. A ticker delivered in UTC got
+  different bar times from the others, which removed the correlation view from a whole
+  `--interval 4h` scan. 4-hour bars of US stocks therefore change slightly (previously
+  08:00 and 12:00 New York time).
+- The correlation view uses the bar times most tickers share and leaves out a ticker whose
+  bars don't line up, with a note, instead of disappearing. When it can't be shown, the
+  terminal and the dashboard say why.
+- The correlation view names the bar size ("4-hour returns") instead of always saying "daily".
+
 ## [0.7.0] - 2026-12-08
 
 ### Added

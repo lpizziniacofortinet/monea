@@ -7,6 +7,7 @@ from monea.data import (
     DataValidationError,
     load_ohlcv,
     normalize_columns,
+    resample_ohlcv,
     validate_ohlcv,
 )
 from tests.conftest import ohlcv_from_close
@@ -110,3 +111,19 @@ def test_load_ohlcv_propagates_provider_errors():
         load_ohlcv("X", provider=FakeProvider(exc=DataProviderError("down")))
     with pytest.raises(ValueError):
         load_ohlcv("X", interval="3m", provider=FakeProvider())
+
+
+def test_4h_bars_line_up_whatever_the_time_zone_of_the_data():
+    days = pd.bdate_range("2026-12-01", periods=5, tz="America/New_York")
+    idx = pd.DatetimeIndex([d + pd.Timedelta(hours=9, minutes=30) + pd.Timedelta(hours=h)
+                            for d in days for h in range(7)])
+    idx = idx.delete(9)  # a missing hourly bar must not shift the rest of that day
+    n = len(idx)
+    df = pd.DataFrame({"Open": np.arange(n, dtype=float), "High": np.arange(n) + 1.0, "Low": np.arange(n) - 1.0,
+                       "Close": np.arange(n) + 0.5, "Volume": 1.0}, index=idx)
+    ny = resample_ohlcv(df, "4h")
+    utc = resample_ohlcv(df.tz_convert("UTC"), "4h")
+    assert ny.index.equals(utc.index.tz_convert("America/New_York"))
+    assert set(ny.index.strftime("%H:%M")) == {"09:30", "13:30"}
+    assert len(ny) == 10
+    pd.testing.assert_frame_equal(ny.reset_index(drop=True), utc.reset_index(drop=True))
