@@ -29,7 +29,16 @@ import numpy as np
 import pandas as pd
 
 from monea import __version__
-from monea.calibration.stats import BlockBootstrap, benjamini_hochberg, corr, interval, p_value, ranks
+from monea.calibration.stats import (
+    BlockBootstrap,
+    SpearmanPair,
+    benjamini_hochberg,
+    corr,
+    interval,
+    p_value,
+    rank_corr,
+    ranks,
+)
 from monea.config import CalibrationConfig, MoneaConfig
 
 log = logging.getLogger(__name__)
@@ -148,11 +157,12 @@ def fit_weights(rows: pd.DataFrame, cats: list[str], cal: CalibrationConfig,
 def compare_on_selection(rows: pd.DataFrame, current: np.ndarray, tuned: np.ndarray,
                          cal: CalibrationConfig) -> dict[str, Any]:
     """Paired block bootstrap of IC(tuned) - IC(current) on the selection period."""
-    y = ranks(rows[f"exc_{cal.horizon}"].to_numpy(float))
-    rc, rt = ranks(current), ranks(tuned)
+    y = rows[f"exc_{cal.horizon}"].to_numpy(float)
+    pc, pt = SpearmanPair(np.asarray(current, float), y), SpearmanPair(np.asarray(tuned, float), y)
     boot = BlockBootstrap(rows["date"].to_numpy(), cal.block_bars, cal.bootstrap_runs, cal.seed)
-    diff = boot.run(lambda i: [corr(rt[i], y[i]) - corr(rc[i], y[i])])[:, 0] if len(rows) else np.array([])
-    ic_c, ic_t = corr(rc, y), corr(rt, y)
+    # Paired: both correlations come from the same resample, each re-ranked within it.
+    diff = boot.run(lambda m: [pt.ic(m) - pc.ic(m)])[:, 0] if len(rows) else np.array([])
+    ic_c, ic_t = pc.ic(), pt.ic()
     lo, hi = interval(diff)
     return {"ic_current": ic_c, "ic_tuned": ic_t, "difference": ic_t - ic_c, "difference_ci": [lo, hi],
             "n": len(rows), "adopt": bool(lo == lo and lo > 0)}
@@ -172,8 +182,8 @@ def describe(rows: pd.DataFrame, score: np.ndarray, cats: list[str], cal: Calibr
     code = np.clip(np.searchsorted(edges, score, side="right") - 1, 0, nb - 1)
     dirs = [_band_direction(edges[b], edges[b + 1]) for b in range(nb)]
     hit = (np.sign(score) * exc > 0).astype(float)
-    r_exc, r_score = ranks(exc), ranks(score)
-    r_cat = {c: ranks(rows[f"cat_{c}"].to_numpy(float)) for c in cats}
+    pairs = {"score": SpearmanPair(score, exc)}
+    pairs.update({c: SpearmanPair(rows[f"cat_{c}"].to_numpy(float), exc) for c in cats})
     harm = rows["cat_harmonic"].to_numpy(float) if "cat_harmonic" in rows else np.full(n, np.nan)
     hsign = np.where(np.isfinite(harm), np.sign(harm), 0)
     hhit = (hsign * exc > 0).astype(float)
@@ -181,20 +191,21 @@ def describe(rows: pd.DataFrame, score: np.ndarray, cats: list[str], cal: Calibr
     act = rows["actionable"].to_numpy(bool) & pd.notna(fh)
     tgt = (fh == "target").astype(float)
 
-    def stat(i: np.ndarray) -> np.ndarray:
-        c = code[i]
-        cnt = np.bincount(c, minlength=nb).astype(float)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            hr = np.bincount(c, hit[i], minlength=nb) / cnt
-            mean = np.bincount(c, exc[i], minlength=nb) / cnt
-            hs = hsign[i]
-            harm_hr = [hhit[i][hs == s].mean() if (hs == s).any() else np.nan for s in (1, -1)]
-            a = act[i]
-            tshare = tgt[i][a].mean() if a.any() else np.nan
-        ics = [corr(r_score[i], r_exc[i])] + [corr(r_cat[c][i], r_exc[i]) for c in cats]
-        return np.concatenate([hr, mean, ics, harm_hr, [tshare]])
+    def share(m: np.ndarray, mask: np.ndarray, values: np.ndarray) -> float:
+        w = m[mask]
+        return float(w @ values[mask] / w.sum()) if w.sum() > 0 else np.nan
 
-    point = stat(np.arange(n)) if n else np.full(2 * nb + len(cats) + 4, np.nan)
+    def stat(m: np.ndarray) -> np.ndarray:
+        """Every statistic for a resample in which row ``k`` appears ``m[k]`` times."""
+        cnt = np.bincount(code, m, minlength=nb)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            hr = np.bincount(code, hit * m, minlength=nb) / cnt
+            mean = np.bincount(code, exc * m, minlength=nb) / cnt
+        harm_hr = [share(m, hsign == s, hhit) for s in (1, -1)]
+        ics = [p.ic(m) for p in pairs.values()]
+        return np.concatenate([hr, mean, ics, harm_hr, [share(m, act, tgt)]])
+
+    point = stat(np.ones(n)) if n else np.full(2 * nb + len(cats) + 4, np.nan)
     boot = BlockBootstrap(rows["date"].to_numpy(), cal.block_bars, cal.bootstrap_runs, cal.seed)
     mat = boot.run(stat) if n else np.empty((0, len(point)))
 
@@ -220,7 +231,7 @@ def describe(rows: pd.DataFrame, score: np.ndarray, cats: list[str], cal: Calibr
     ic = {}
     for k, name in enumerate(["score", *cats]):
         j = 2 * nb + k
-        n_c = int(np.isfinite(r_exc if name == "score" else r_cat[name]).sum())
+        n_c = pairs[name].n
         enough = n_c >= cal.min_n
         ic[name] = {"ic": point[j], "ci": ci(j), "n": n_c, "sufficient": bool(enough),
                     "p": pv(j, 0.0) if enough else float("nan")}
@@ -245,7 +256,7 @@ def describe(rows: pd.DataFrame, score: np.ndarray, cats: list[str], cal: Calibr
         yr = rows["date"].dt.year.to_numpy()
         for y in np.unique(yr):
             m = yr == y
-            years[str(int(y))] = {"ic": corr(ranks(score[m]), ranks(exc[m])), "n": int(m.sum())}
+            years[str(int(y))] = {"ic": rank_corr(score[m], exc[m]), "n": int(m.sum())}
     return {"n": n, "n_tickers": int(rows["ticker"].nunique()) if n else 0,
             "first": rows["date"].min().date().isoformat() if n else None,
             "last": rows["date"].max().date().isoformat() if n else None,
@@ -253,8 +264,10 @@ def describe(rows: pd.DataFrame, score: np.ndarray, cats: list[str], cal: Calibr
 
 
 def _indistinguishable(entry: dict[str, Any]) -> bool:
+    """Enough readings, and an interval that includes zero. Too few readings prove nothing either way,
+    so a rarely seen category is left as it is rather than switched off."""
     lo, hi = entry["ci"]
-    return (not entry["sufficient"]) or not (lo == lo and hi == hi) or (lo <= 0 <= hi)
+    return bool(entry["sufficient"]) and lo == lo and hi == hi and lo <= 0 <= hi
 
 
 def run_calibration(

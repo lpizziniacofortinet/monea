@@ -195,7 +195,8 @@ split by time into three parts that never mix:
 - Rows are purged rather than counted: a row belongs to a period only if its outcome, 20
   bars ahead, ends before the next period starts. For daily bars this drops exactly the
   last 20 bars of each period.
-- A pruning that would switch off every category is not applied (the report says so).
+- A pruning that would switch off every category is not applied (the report says so), and a
+  category with too few readings to judge (under 30) is never pruned.
 - The target-or-stop table uses the actionable signals of the settings the run was made
   with; it is not recomputed for fitted weights.
 - The track record also requires the same Monea version, and synthetic (`--demo`) runs

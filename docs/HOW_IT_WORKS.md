@@ -644,7 +644,8 @@ same years would overstate the result, so the years are split:
   only on the years before it. This measures the tuning procedure, not one lucky fit.
 * **Adoption.** Fitted weights replace the current ones only if they beat them on
   selection by more than the bootstrap uncertainty. A category whose correlation with the
-  outcome is indistinguishable from zero on both development and selection gets weight 0.
+  outcome is indistinguishable from zero on both development and selection gets weight 0
+  (a category with fewer than 30 readings is left as it is: too little data proves nothing).
   Fitted weights are printed as a `[scoring.weights]` block for your config; Monea never
   changes your settings by itself.
 

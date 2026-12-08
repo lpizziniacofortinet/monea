@@ -21,6 +21,52 @@ def ranks(x: np.ndarray) -> np.ndarray:
     return pd.Series(x).rank(method="average").to_numpy(float)
 
 
+class _Ranker:
+    """Average ranks of ``x`` under any row multiplicity, in O(n) per call after one sort.
+
+    A bootstrap draw repeats some rows and drops others. Ranking that draw from scratch
+    would need a sort per draw; instead the rows are sorted once, grouped by equal value,
+    and each draw only re-counts how many copies fall in each group.
+    """
+
+    def __init__(self, x: np.ndarray) -> None:
+        order = np.argsort(x, kind="mergesort")
+        sx = x[order]
+        new = np.r_[True, sx[1:] != sx[:-1]] if len(sx) else np.zeros(0, bool)
+        self.group = np.empty(len(x), int)
+        self.group[order] = np.cumsum(new) - 1
+        self.n_groups = int(new.sum())
+
+    def __call__(self, m: np.ndarray) -> np.ndarray:
+        w = np.bincount(self.group, m, minlength=self.n_groups)
+        avg = np.cumsum(w) - w + (w + 1) / 2  # copies before the group + mean position inside it
+        return avg[self.group]
+
+
+class SpearmanPair:
+    """Spearman rank correlation of ``x`` with ``y`` (pairs where both are finite).
+
+    ``ic(m)`` gives the exact Spearman correlation of a resample in which row ``k``
+    appears ``m[k]`` times: ranks are recomputed for that resample, ties averaged.
+    """
+
+    def __init__(self, x: np.ndarray, y: np.ndarray) -> None:
+        self.keep = np.flatnonzero(np.isfinite(x) & np.isfinite(y))
+        self.n = len(self.keep)
+        self.rx, self.ry = _Ranker(x[self.keep]), _Ranker(y[self.keep])
+
+    def ic(self, m: np.ndarray | None = None) -> float:
+        w = np.ones(self.n) if m is None else np.asarray(m, float)[self.keep]
+        total = w.sum()
+        if self.n < 3 or total < 3:
+            return float("nan")
+        a, b = self.rx(w), self.ry(w)
+        a = a - (w @ a) / total
+        b = b - (w @ b) / total
+        den = math.sqrt(float(w @ (a * a)) * float(w @ (b * b)))
+        return float(w @ (a * b) / den) if den > 0 else float("nan")
+
+
 def corr(a: np.ndarray, b: np.ndarray) -> float:
     """Pearson correlation ignoring NaN pairs; NaN when either side is constant or too short."""
     ok = np.isfinite(a) & np.isfinite(b)
@@ -32,9 +78,8 @@ def corr(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def rank_corr(a: np.ndarray, b: np.ndarray) -> float:
-    """Spearman rank correlation (the information coefficient)."""
-    ok = np.isfinite(a) & np.isfinite(b)
-    return corr(ranks(a[ok]), ranks(b[ok])) if ok.sum() >= 3 else float("nan")
+    """Spearman rank correlation (the information coefficient) over pairs where both are finite."""
+    return SpearmanPair(np.asarray(a, float), np.asarray(b, float)).ic()
 
 
 class BlockBootstrap:
@@ -62,8 +107,10 @@ class BlockBootstrap:
             yield np.concatenate([np.arange(b[s], b[s + self.block]) for s in starts])
 
     def run(self, stat: Callable[[np.ndarray], np.ndarray]) -> np.ndarray:
-        """``runs x k`` matrix of ``stat(indices)``."""
-        out = [np.atleast_1d(np.asarray(stat(idx), float)) for idx in self.draws()]
+        """``runs x k`` matrix of ``stat(m)``, where ``m[k]`` is how many times row ``k`` was drawn."""
+        n = int(self.bounds[-1])
+        out = [np.atleast_1d(np.asarray(stat(np.bincount(idx, minlength=n).astype(float)), float))
+               for idx in self.draws()]
         return np.vstack(out) if out else np.empty((0, 0))
 
 

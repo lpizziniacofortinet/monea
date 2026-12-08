@@ -223,7 +223,16 @@ def calibrate(
     if progress:
         progress(0, len(universe), "market and sector data")
     bench, bench_errors = load_benchmarks(universe, cfg, loader)
-    frames, errors = {}, dict(bench_errors)
+    errors = dict(bench_errors)
+    market = cfg.relative.market
+    if market not in bench:  # the outcome is measured against the market even with relative strength off
+        try:
+            bench[market] = loader(market, "max", "1d")[0]["Close"]
+        except MoneaError as exc:
+            errors[market] = str(exc)
+    if market not in bench:
+        raise InsufficientDataError(f"market benchmark {market} unavailable: {errors.get(market, 'no data')}")
+    frames: dict[str, pd.DataFrame] = {}
     for k, t in enumerate(universe, 1):
         if progress:
             progress(k, len(universe), f"loading {t}")

@@ -13,7 +13,7 @@ from monea import __version__
 from monea.calibration import pipeline
 from monea.calibration.dataset import ticker_rows
 from monea.calibration.pipeline import Periods, period_rows, run_calibration, score_with
-from monea.calibration.stats import BlockBootstrap, benjamini_hochberg, rank_corr
+from monea.calibration.stats import BlockBootstrap, SpearmanPair, benjamini_hochberg, rank_corr
 from monea.calibration.store import config_hash, historical_line, json_ready, load_calibration, save_calibration
 from monea.config import MoneaConfig
 from monea.data.demo import DemoProvider
@@ -254,3 +254,41 @@ def test_scan_attaches_the_record_only_when_settings_match():
     hidden = scan_tickers(["AAPL"], cfg, demo_loader, calibration=(None, "made with different settings"))
     assert hidden.items[0].analysis.history is None
     assert hidden.items[0].analysis.history_note == "made with different settings"
+
+
+def test_bootstrap_ic_is_the_spearman_of_each_resample_reranked():
+    rng = np.random.default_rng(11)
+    x = np.round(rng.normal(size=300), 1)  # ties on purpose
+    y = 0.3 * x + rng.normal(size=300)
+    x[::17] = np.nan
+    pair = SpearmanPair(x, y)
+    for _ in range(5):
+        idx = rng.integers(0, 300, 300)  # with replacement: repeated rows
+        m = np.bincount(idx, minlength=300).astype(float)
+        xs, ys = pd.Series(x[idx]), pd.Series(y[idx])
+        ok = xs.notna()
+        assert pair.ic(m) == pytest.approx(xs[ok].corr(ys[ok], method="spearman"), abs=1e-12)
+    ok = np.isfinite(x)
+    assert pair.ic() == pytest.approx(pd.Series(x[ok]).corr(pd.Series(y[ok]), method="spearman"), abs=1e-12)
+
+
+def test_rare_categories_are_not_pruned_for_lack_of_data():
+    t = synthetic_table(edge=0.6, seed=6)
+    t["cat_harmonic"] = np.nan
+    t.loc[t.index[::4000], "cat_harmonic"] = 0.8  # a handful of readings: too few to judge
+    r = run_calibration(t, small_cfg())
+    assert not r["periods_summary"]["development"]["ic"]["harmonic"]["sufficient"]
+    assert "harmonic" not in r["decision"]["indistinguishable"]
+    assert "harmonic" not in r["decision"]["pruned"]
+
+
+def test_calibration_measures_outcomes_against_the_market_with_relative_strength_off():
+    from monea.data import demo_loader
+    from monea.services import calibrate
+
+    cfg = small_cfg(start="2023-01-02", development_end="2023-12-31", selection_end="2024-12-31",
+                    holdout_end="2025-06-30", walk_forward_from=2024, fit_candidates=5, bootstrap_runs=30)
+    cfg = replace(cfg, relative=replace(cfg.relative, enabled=False))
+    r = calibrate(cfg, demo_loader, ["AAPL", "KO"], jobs=1, demo=True)
+    assert r["display"]["n"] > 100
+    assert r["periods_summary"]["development"]["n"] > 100
