@@ -666,9 +666,12 @@ same years would overstate the result, so the years are split:
   that was delisted, acquired or shrank out of the large caps between 2016 and 2025. Every
   output says so.
   * The overall score is measured against the market's return, so it is less exposed.
-  * Anything that amounts to "buy the dip" (bullish harmonic patterns, very negative
-    scores) is flattered most: the dips we see are those of companies we already know
-    recovered. Treat such results as hypotheses to test on another universe.
+  * Results where a fall was followed by a recovery are flattered most, because the
+    falls we see are those of companies we already know recovered. That covers bullish
+    harmonic patterns (which complete after a decline) and the apparent reversal after
+    very negative, bearish scores: in this universe, stocks Monea read as bearish went on
+    to beat the market, which says as much about the choice of survivors as about the
+    signal. Treat such results as hypotheses to test on another universe.
   * A universe fixed by a rule at the start date would remove the hindsight in the choice;
     removing survivorship fully needs index membership at each date plus prices for
     delisted companies, which Yahoo doesn't provide.
