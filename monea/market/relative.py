@@ -126,7 +126,9 @@ def compute_relative(
         if ok.sum() < cfg.min_obs:
             continue
         # (re)select the sector on this past window only
-        if sectors and (chosen is None or i - last_sel >= cfg.reselect_every):
+        # Selection runs on a fixed cadence, also when the last one found no sector: "none fits" is a
+        # result to keep until the next scheduled check, not a reason to search again every bar.
+        if sectors and i - last_sel >= cfg.reselect_every:
             best, best_c = None, -np.inf
             e = y[ok] - _beta(y[ok], x[ok]) * x[ok]
             for name, s_all in sectors.items():

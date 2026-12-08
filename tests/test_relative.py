@@ -182,3 +182,14 @@ def test_clear_sector_fit_is_used_and_threshold_is_configurable():
     assert snapshot(compute_relative(weak, spy, sectors, loose, "SPY", "auto"), n - 1).sector == "XLF"
     fixed = snapshot(compute_relative(weak, spy, sectors, RelativeConfig(), "SPY", "configured"), n - 1)
     assert fixed.sector == "XLF"  # a configured sector is used whatever its fit
+
+
+def test_no_sector_result_is_kept_until_the_next_scheduled_reselection(monkeypatch):
+    stock, spy, sectors, n = _factor_world(load=0.15)
+    calls = []
+    real = np.corrcoef
+    monkeypatch.setattr(np, "corrcoef", lambda *a, **k: calls.append(1) or real(*a, **k))
+    cfg = RelativeConfig()
+    compute_relative(stock, spy, sectors, cfg, "SPY", "auto")
+    searches = len(calls) / len(sectors)
+    assert searches <= (n - cfg.min_obs) / cfg.reselect_every + 2  # ~8 searches, not one per bar (~480)
