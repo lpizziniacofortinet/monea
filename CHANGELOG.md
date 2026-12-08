@@ -6,6 +6,11 @@ All notable changes to Monea. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- `--open` and `monea gui` now open the Windows browser when Monea runs under WSL
+  (`wslview` if installed, else `explorer.exe`), instead of failing with "Failed to find
+  default application". If no browser can be opened, Monea says where the file is.
+
 ## [0.7.0] - 2026-12-08
 
 ### Added
