@@ -7,6 +7,12 @@ All notable changes to Monea. The format follows
 ## [Unreleased]
 
 ### Fixed
+- Relative strength no longer picks an implausible sector ETF (such as XLF, financials, for
+  cybersecurity stocks) just because it was the best of eleven weak fits. An automatic pick
+  now needs a correlation of at least 0.3 with the stock once the market is removed
+  (`[relative] sector_min_corr`); otherwise the stock is compared with the market alone and
+  the note names the closest ETF. Configured sectors (`sector_map`) are always used. This
+  changes the settings fingerprint, so run `monea calibrate` again to see the track record.
 - `--open` and `monea gui` now open the Windows browser when Monea runs under WSL
   (`wslview` if installed, else `explorer.exe`), instead of failing with "Failed to find
   default application". If no browser can be opened, Monea says where the file is.

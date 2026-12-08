@@ -114,6 +114,9 @@ class RelativeConfig:
     window: int = 252  # bars in the rolling regression
     min_obs: int = 120  # fewer usable bars -> not computed
     reselect_every: int = 63  # bars between automatic sector re-selection
+    # An automatically chosen sector ETF must correlate at least this much with the stock once the market
+    # is removed; otherwise the stock is compared with the market alone. Configured sectors are always used.
+    sector_min_corr: float = 0.3
     z_threshold: float = 1.0  # |z| of the 20-bar residual needed to count as evidence
 
 

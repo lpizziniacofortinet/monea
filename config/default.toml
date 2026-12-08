@@ -76,6 +76,7 @@ market = "SPY"              # local indices are used for .DE, .MI, .PA, .L, ... 
 window = 252                # bars in the rolling regression
 min_obs = 120
 reselect_every = 63         # bars between automatic sector re-selection
+sector_min_corr = 0.3       # a sector ETF is picked only if it fits at least this well (market removed)
 z_threshold = 1.0           # |z| of the 20-bar residual needed to count as evidence
 
 [relative.sector_map]       # optional: fix a ticker's sector ETF instead of choosing it from the data
