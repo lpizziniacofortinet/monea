@@ -66,7 +66,6 @@ monea scan --watchlist my-tickers.txt          # tickers from a file
 `--open` uses your default browser. Under WSL it opens the Windows browser (through `wslview`
 if installed, else `explorer.exe`); set `BROWSER` to choose another.
 
-
 One self-contained HTML file (works offline): the watchlist ranked by
 confluence score, filters and search, and for each ticker an interactive
 candlestick chart with swings, support/resistance, harmonic patterns, stop and
