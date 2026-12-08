@@ -1,9 +1,9 @@
 # Monea
 
 [![CI](https://github.com/lpizziniacofortinet/monea/actions/workflows/ci.yml/badge.svg)](https://github.com/lpizziniacofortinet/monea/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)
+![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue)
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
-[![Changelog](https://img.shields.io/badge/changelog-0.7.0-informational)](CHANGELOG.md)
+[![Changelog](https://img.shields.io/badge/changelog-0.7.1-informational)](CHANGELOG.md)
 
 An explainable quantitative market analysis engine: harmonic patterns, market
 structure, regime classification, multi-indicator confluence and out-of-sample
@@ -204,7 +204,10 @@ Figures: `python docs/scripts/make_figures.py` regenerates `docs/images/`;
 screenshots (needs Playwright).
 
 The version lives in `monea/__init__.py` (`__version__`); `pyproject.toml` reads it from
-there. To release: update `CHANGELOG.md`, bump `__version__`, merge, then tag `vX.Y.Z`.
+there. To release: move the `[Unreleased]` notes in `CHANGELOG.md` under the new version,
+bump `__version__`, merge, then push a tag `vX.Y.Z` on that merge commit. The release
+workflow checks that the tag matches `__version__` and publishes a GitHub release with that
+version's changelog section as notes.
 
 ## License
 

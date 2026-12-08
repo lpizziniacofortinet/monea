@@ -141,7 +141,7 @@ def test_timezone_aware_intraday_round_trip(tmp_path):
     a = cache.fetch("X", "5d", "1h")
     b = cache.fetch("X", "5d", "1h")
     assert str(b.index.tz) == "America/New_York"
-    pd.testing.assert_index_equal(a.index, b.index, exact=False)
+    assert a.index.equals(b.index)  # same instants and time zone; freq may differ after a round trip
 
 
 def test_demo_mode_never_touches_the_cache(monkeypatch, tmp_path):

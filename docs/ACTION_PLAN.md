@@ -18,7 +18,7 @@
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0 Foundations | `monea/` package, `pyproject.toml`, Python ≥3.11, CI (ruff + pytest on 3.11–3.13), legacy `patterns.py` shim | ✅ |
+| 0 Foundations | `monea/` package, `pyproject.toml`, Python ≥3.11, CI (ruff + pytest on 3.11–3.14), legacy `patterns.py` shim | ✅ |
 | 1 Data | Provider protocol + yfinance, MultiIndex handling, OHLCV validation with repair log, 1h/4h/1d/1wk, adjusted prices | ✅ |
 | 2 Indicators | RSI, MACD, SMA/EMA, ATR, ADX, Bollinger, OBV, RVOL with reference tests | ✅ |
 | 3 Swings + harmonics | Causal ZigZag (ATR/% threshold, confirmation bar); Carney spec table; per-ratio tolerance; PRZ; quality; completed/active/potential | ✅ |

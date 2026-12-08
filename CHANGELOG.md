@@ -6,6 +6,8 @@ All notable changes to Monea. The format follows
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-08
+
 ### Fixed
 - Relative strength no longer picks an implausible sector ETF (such as XLF, financials, for
   cybersecurity stocks) just because it was the best of eleven weak fits. An automatic pick
@@ -18,9 +20,8 @@ All notable changes to Monea. The format follows
   default application". If no browser can be opened, Monea says where the file is.
 - 4-hour bars now start at the session open (09:30 and 13:30 for US stocks) instead of at
   midnight of whatever time zone the data arrived in; a missing opening bar leaves a gap
-  rather than shifting the day. A ticker delivered in UTC got
-  different bar times from the others, which removed the correlation view from a whole
-  `--interval 4h` scan. 4-hour bars of US stocks therefore change slightly (previously
+  rather than shifting the day. A ticker delivered in UTC got different bar times from the
+  others, which removed the correlation view from a whole `--interval 4h` scan. 4-hour bars of US stocks therefore change slightly (previously
   08:00 and 12:00 New York time).
 - The correlation view uses the bar times most tickers share and leaves out a ticker whose
   bars don't line up, with a note, instead of disappearing. When it can't be shown, the
@@ -32,6 +33,11 @@ All notable changes to Monea. The format follows
 - Calibration docs and the note in every calibration output now say how the default
   universe was chosen: by hand in 2026, not by a rule applied as of 2016, so it adds
   hindsight to survivorship bias, and which results that flatters most.
+
+### Added
+- CI also tests Python 3.14.
+- Pushing a `vX.Y.Z` tag publishes a GitHub release with that version's notes from this
+  changelog (`.github/workflows/release.yml`); the tag must match `__version__`.
 
 ## [0.7.0] - 2026-12-08
 
@@ -166,10 +172,12 @@ Rebuild of the engine as the `monea` package. ([#7])
 Original single-file version (`patterns.py`): basic harmonic, moving-average-crossover and
 RSI detection with a BUY/SELL/HOLD vote. ([#1]-[#6])
 
-[Unreleased]: https://github.com/lpizziniacofortinet/monea/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/lpizziniacofortinet/monea/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/lpizziniacofortinet/monea/compare/v0.7.0...v0.7.1
+[0.7.0]: https://github.com/lpizziniacofortinet/monea/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/lpizziniacofortinet/monea/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/lpizziniacofortinet/monea/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/lpizziniacofortinet/monea/pull/9
+[0.4.0]: https://github.com/lpizziniacofortinet/monea/releases/tag/v0.4.0
 [0.3.0]: https://github.com/lpizziniacofortinet/monea/pull/8
 [0.2.0]: https://github.com/lpizziniacofortinet/monea/pull/7
 [0.1.0]: https://github.com/lpizziniacofortinet/monea/pulls?q=is%3Apr+is%3Aclosed+created%3A2025-09-11..2025-09-12
