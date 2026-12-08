@@ -43,8 +43,9 @@ from monea.config import CalibrationConfig, MoneaConfig
 
 log = logging.getLogger(__name__)
 
-SURVIVORSHIP_NOTE = ("The universe was chosen today from companies that still exist and are still large, "
-                     "so it leaves out the ones that failed or shrank. That flatters long-only results.")
+SURVIVORSHIP_NOTE = ("The universe was picked by hand in 2026 from companies that still exist and are still "
+                     "large, not by a rule applied as of the start date. It leaves out the ones that were "
+                     "delisted, acquired or shrank, which flatters long-only and buy-the-dip results.")
 HISTORY_NOTE = "History, not a probability for the next move."
 
 

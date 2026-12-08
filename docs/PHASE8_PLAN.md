@@ -191,7 +191,9 @@ split by time into three parts that never mix:
   removes the inflation.
 
 **As built (0.7.0):**
-- The universe is 55 US large caps plus QQQ, IWM and DIA (`[calibration] universe`).
+- The universe is 55 US large caps plus QQQ, IWM and DIA (`[calibration] universe`),
+  picked by hand in 2026 (about five well-known names per sector, listed before 2015),
+  not by a rule applied as of 2016. That adds hindsight to the survivorship bias.
 - Rows are purged rather than counted: a row belongs to a period only if its outcome, 20
   bars ahead, ends before the next period starts. For daily bars this drops exactly the
   last 20 bars of each period.
@@ -211,8 +213,11 @@ split by time into three parts that never mix:
 
 ## Risks and limits
 
-- **Survivorship bias** in the universe: documented in every calibration output; a
-  point-in-time universe needs data Yahoo doesn't provide.
+- **Survivorship and hindsight bias** in the universe: hand-picked in 2026 from companies
+  that survived and stayed large; documented in every calibration output. A rule applied
+  as of the start date removes the hindsight in the choice; a point-in-time universe
+  (index membership at each date, prices of delisted companies) needs data Yahoo doesn't
+  provide.
 - **Regime dependence:** 2016–2025 may not describe the next decade; the report shows
   results per sub-period so instability is visible.
 - **Short holdout:** two years × 50 stocks is enough for the main score bands but not

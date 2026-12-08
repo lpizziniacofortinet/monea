@@ -659,8 +659,22 @@ same years would overstate the result, so the years are split:
   a **Benjamini–Hochberg** correction (filled marks in the charts; hollow ones don't).
 * Fewer than 30 cases is "insufficient sample". Harmonic patterns get their own table
   because their counts are small.
-* The universe is today's survivors, which flatters long-only results; every output says
-  so.
+* **How the universe was chosen, and what that biases.** The 55 stocks were picked by hand
+  in 2026, about five well-known large caps per sector that were listed before 2015. No
+  rule applied as of 2016 was used (such as "the 50 largest companies at the end of 2015"),
+  so the list reflects hindsight: it includes later winners and leaves out every company
+  that was delisted, acquired or shrank out of the large caps between 2016 and 2025. Every
+  output says so.
+  * The overall score is measured against the market's return, so it is less exposed.
+  * Results where a fall was followed by a recovery are flattered most, because the
+    falls we see are those of companies we already know recovered. That covers bullish
+    harmonic patterns (which complete after a decline) and the apparent reversal after
+    very negative, bearish scores: in this universe, stocks Monea read as bearish went on
+    to beat the market, which says as much about the choice of survivors as about the
+    signal. Treat such results as hypotheses to test on another universe.
+  * A universe fixed by a rule at the start date would remove the hindsight in the choice;
+    removing survivorship fully needs index membership at each date plus prices for
+    delisted companies, which Yahoo doesn't provide.
 
 **The track record next to a score.** Once a calibration exists, reports, the dashboard
 and the GUI add one line under the verdict, for the score band the current score falls in:
