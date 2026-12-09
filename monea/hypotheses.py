@@ -95,8 +95,12 @@ def _hit_test(rows: pd.DataFrame, block: int, runs: int) -> dict[str, Any]:
 
 
 def evaluate(price: pd.DataFrame, harmonic: pd.DataFrame, test_set: TestSet, today: date,
-             runs: int = RUNS) -> dict[str, Any]:
-    """Run H1-H3 (+ H1 at 120 bars, reported only) on one test set, with the registered verdict rules."""
+             runs: int = RUNS, incomplete: dict[str, str] | None = None) -> dict[str, Any]:
+    """Run H1-H3 (+ H1 at 120 bars, reported only) on one test set, with the registered verdict rules.
+
+    ``incomplete`` lists registered tickers whose prices don't cover the window: the sample is then not
+    the registered one, so no hypothesis gets a verdict (the figures are still shown).
+    """
     tests = {
         "H1": ("Trend over 12 months predicts the next 60 bars", _ic_test(price, "mom", "fwd_60", 60, runs)),
         "H2": ("Short-term reversal over the next 20 bars", _ic_test(price, "rev", "fwd_20", 20, runs)),
@@ -106,7 +110,7 @@ def evaluate(price: pd.DataFrame, harmonic: pd.DataFrame, test_set: TestSet, tod
     interim = test_set.decides_from is not None and today < test_set.decides_from
     out = {}
     for (key, (title, t)), sig in zip(tests.items(), flags, strict=True):
-        if t["value"] is None:
+        if t["value"] is None or incomplete:
             verdict = "insufficient"
         else:
             passed = t["ci"][0] is not None and t["ci"][0] > t["null"] and sig
@@ -115,7 +119,26 @@ def evaluate(price: pd.DataFrame, harmonic: pd.DataFrame, test_set: TestSet, tod
     out["H1_120"] = {"title": "Trend over 12 months, next 120 bars (reported only)",
                      **_ic_test(price, "mom", "fwd_120", 120, runs), "verdict": "reported only"}
     return {"key": test_set.key, "title": test_set.title, "role": test_set.role, "start": test_set.start,
-            "end": test_set.end, "tickers": list(test_set.tickers), "interim": interim, "results": out}
+            "end": test_set.end, "tickers": list(test_set.tickers), "interim": interim,
+            "incomplete": dict(incomplete or {}), "results": out}
+
+
+def coverage_gaps(frames: dict[str, pd.DataFrame], errors: dict[str, str], test_set: TestSet,
+                  market_last: pd.Timestamp) -> dict[str, str]:
+    """Registered tickers whose prices don't cover the set's window (registered completeness rule)."""
+    gaps = {t: f"no data ({errors[t]})" for t in test_set.tickers if t in errors}
+    start = pd.Timestamp(test_set.start)
+    end = min(pd.Timestamp(test_set.end), market_last) - pd.Timedelta(days=7)
+    for t, df in frames.items():
+        idx = df.index.tz_localize(None) if df.index.tz is not None else df.index
+        why = []
+        if idx[0] > start:
+            why.append(f"history starts {idx[0].date()}")
+        if idx[-1] < end:
+            why.append(f"history ends {idx[-1].date()}")
+        if why:
+            gaps[t] = " and ".join(why)
+    return gaps
 
 
 def run(loader: Callable[[str, str, str], tuple[pd.DataFrame, Any]], sets: tuple[TestSet, ...] = TEST_SETS,
@@ -151,9 +174,11 @@ def run(loader: Callable[[str, str, str], tuple[pd.DataFrame, Any]], sets: tuple
         if not rows.empty and not price.empty:
             harmonic = rows[["ticker", "date", "cat_harmonic"]].merge(price[["ticker", "date", "fwd_20"]],
                                                                        on=["ticker", "date"], how="inner")
+        mkt_last = market.index[-1]
+        mkt_last = pd.Timestamp(mkt_last.tz_localize(None) if getattr(mkt_last, "tzinfo", None) else mkt_last)
         result = evaluate(price if not price.empty else pd.DataFrame(columns=["ticker", "date", "mom", "rev",
                                                                                "fwd_20", "fwd_60", "fwd_120"]),
-                          harmonic, s, today, runs)
+                          harmonic, s, today, runs, coverage_gaps(frames, errors, s, mkt_last))
         result["errors"] = errors
         out["sets"].append(result)
     return out
@@ -175,8 +200,9 @@ def text(result: dict[str, Any]) -> str:
             lines.append(f"- {key} {r['title']}: {_fmt(r['value'], pct)} "
                          f"(95% CI {_fmt(ci[0], pct)} to {_fmt(ci[1], pct)}; n = {r['n']:,} over "
                          f"{r['n_dates']} dates) -> {r['verdict'].upper()}")
-        if s.get("errors"):
-            lines.append("  Left out: " + "; ".join(f"{t} ({e})" for t, e in s["errors"].items()))
+        if s.get("incomplete"):
+            lines.append("  Incomplete set, so no verdict: " + "; ".join(f"{t} ({e})" for t, e in
+                                                                         s["incomplete"].items()))
         if s["interim"]:
             lines.append("  Interim: outcomes are still arriving; this set decides from "
                          "2027-04-01 and nothing above is a verdict yet.")

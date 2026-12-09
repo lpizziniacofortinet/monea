@@ -35,6 +35,10 @@ Also reported, not part of the verdict: H1 at 120 bars.
 - **Intervals:** 95% intervals from a moving-block bootstrap over dates. All tickers of a date are kept together, 1,000 resamples, seed 7. The block length equals the outcome horizon (60 bars for H1, 20 for H2 and H3), because overlapping outcomes are dependent for that long.
 - **p-values:** two-sided, from the same bootstrap.
 - **Multiple testing:** Benjamini–Hochberg at q = 0.05 across H1, H2 and H3 within each test set.
+- **Complete sets only:** every registered ticker must have prices covering its set's
+  window, from the first signal date to the last (or to the latest market data). If any
+  ticker is missing or covers only part of it, the sample is not the registered one: the
+  figures are shown, but every hypothesis on that set is "insufficient".
 - **Minimum sample:** fewer than 30 cases is "insufficient", never "pass". For H1 and H2,
   fewer distinct signal dates than three bootstrap blocks (180 for H1, 60 for H2) is also
   "insufficient", because one or two blocks can't give an interval.

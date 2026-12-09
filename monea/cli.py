@@ -372,7 +372,6 @@ def run_hypotheses(argv: list[str]) -> int:
         description="Test the pre-registered hypotheses of docs/PREREGISTRATION.md exactly as registered: "
                     "12-month trend, 20-bar reversal and bullish harmonic patterns, on data nobody has examined.")
     p.add_argument("--set", choices=["A", "B", "all"], default="all", help="Which test set (default: all)")
-    p.add_argument("--runs", type=int, default=1000, help="Bootstrap resamples (registered: 1000)")
     p.add_argument("--jobs", type=int, default=0, help="Parallel processes for the replay (default: CPUs)")
     p.add_argument("--json", action="store_true", help="Print the result as JSON")
     p.add_argument("--demo", action="store_true", help="Invented prices: exercises the pipeline, proves nothing")
@@ -389,7 +388,8 @@ def run_hypotheses(argv: list[str]) -> int:
     def progress(k: int, n: int, label: str) -> None:
         print(f"\r{label[:60]:<60}", end="", file=sys.stderr, flush=True)
 
-    result = hypotheses.run(_loader(args), sets, runs=args.runs, jobs=args.jobs or os.cpu_count() or 1,
+    # The bootstrap count is part of the registration (1000) and deliberately not configurable here.
+    result = hypotheses.run(_loader(args), sets, jobs=args.jobs or os.cpu_count() or 1,
                             progress=progress)
     print("\r" + " " * 60 + "\r", end="", file=sys.stderr)
     if args.demo:

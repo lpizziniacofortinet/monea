@@ -91,4 +91,21 @@ def test_registered_test_sets_match_the_registration():
 def test_command_runs_on_demo_prices():
     from monea.cli import main
 
-    assert main(["hypotheses", "--demo", "--set", "B", "--runs", "20", "--jobs", "1", "--json"]) == 0
+    assert main(["hypotheses", "--demo", "--set", "B", "--jobs", "1", "--json"]) == 0
+
+
+def test_an_incomplete_registered_set_gets_no_verdict():
+    gaps = {"DD": "history starts 2019-04-02"}
+    r = hyp.evaluate(synthetic(edge=0.5), harmonic(0.7), B_LIKE, LATER, runs=100, incomplete=gaps)
+    assert {r["results"][k]["verdict"] for k in ("H1", "H2", "H3")} == {"insufficient"}
+    assert r["results"]["H1"]["value"] is not None  # figures still shown
+    assert "Incomplete set" in hyp.text({"registration": "x", "run_on": "y", "sets": [r]})
+
+
+def test_coverage_gaps_find_missing_late_and_ended_histories():
+    s = hyp.TestSet("Z", "t", ("OK", "LATE", "ENDED", "GONE"), "2016-01-04", "2025-12-31", None, "t")
+    full = pd.DataFrame({"Close": 1.0}, index=pd.bdate_range("2014-01-01", "2025-12-31"))
+    frames = {"OK": full, "LATE": full[full.index >= "2019-04-02"], "ENDED": full[full.index <= "2020-04-01"]}
+    gaps = hyp.coverage_gaps(frames, {"GONE": "404"}, s, pd.Timestamp("2026-12-08"))
+    assert set(gaps) == {"LATE", "ENDED", "GONE"}
+    assert "starts 2019-04-02" in gaps["LATE"] and "ends 2020-04-01" in gaps["ENDED"]
