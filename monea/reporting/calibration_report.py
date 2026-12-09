@@ -60,7 +60,7 @@ def calibration_text(r: dict[str, Any]) -> str:
              f"{per['selection'][0]}..{per['selection'][1]}, holdout {per['holdout'][0]}..{per['holdout'][1]}; "
              f"embargo {per['embargo_bars']} bars at each boundary",
              *([f"Universe: {r['universe_rule']}"] if r.get("universe_rule") else []),
-             *([f"Left out: {_lost(r['lost'])}"] if r.get("lost") else []),
+             *([f"Missing or partial: {_lost(r['lost'])}"] if r.get("lost") else []),
              f"Bias: {r['survivorship']}", "",
              "## Decision (made on development and selection only)",
              f"- {dec['reason'][0].upper()}{dec['reason'][1:]}.",
@@ -280,7 +280,7 @@ def calibration_html(r: dict[str, Any]) -> str:
              f"while your settings match the ones measured here. Add this to your config file:</p>"
              f"<pre>{_e(weights_toml(w['shipped']))}</pre></section>" if dec["changed"] else "")
     universe = (f"<p class='note'>Universe: {_e(r['universe_rule'])}."
-                + (f" Left out: {_e(_lost(r['lost']))}." if r.get("lost") else "") + "</p>"
+                + (f" Missing or partial: {_e(_lost(r['lost']))}." if r.get("lost") else "") + "</p>"
                 if r.get("universe_rule") else "")
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

@@ -318,21 +318,27 @@ def test_rule_based_universe_lists_the_members_it_lost(monkeypatch):
     from monea.exceptions import DataProviderError as DataError
     from monea.services import calibrate
 
-    monkeypatch.setitem(UNIVERSE_PRESETS, "tiny-2015", (("AAPL", "KO", "GONE", "LATE"), "a test rule", "bias"))
+    monkeypatch.setitem(UNIVERSE_PRESETS, "tiny-2015",
+                        (("AAPL", "KO", "GONE", "LATE", "ENDED"), "a test rule", "bias"))
 
     def loader(t, period, interval):
         if t == "GONE":
             raise DataError("no data for GONE")
-        df, rep = demo_loader("XOM" if t == "LATE" else t, period, interval)
-        return (df[df.index >= "2023-06-01"] if t == "LATE" else df), rep
+        df, rep = demo_loader({"LATE": "XOM", "ENDED": "CVX"}.get(t, t), period, interval)
+        if t == "LATE":
+            df = df[df.index >= "2023-06-01"]
+        if t == "ENDED":  # merged away mid-evaluation
+            df = df[df.index <= "2024-09-30"]
+        return df, rep
 
     cfg = small_cfg(start="2023-01-02", development_end="2023-12-31", selection_end="2024-12-31",
                     holdout_end="2025-06-30", walk_forward_from=2024, fit_candidates=5, bootstrap_runs=30)
     r = calibrate(cfg, loader, jobs=1, demo=True, universe_name="tiny-2015")
     assert r["universe_name"] == "tiny-2015" and r["universe_rule"] == "a test rule"
-    assert set(r["lost"]) == {"GONE", "LATE"} and "2023-06-01" in r["lost"]["LATE"]
+    assert set(r["lost"]) == {"GONE", "LATE", "ENDED"} and "2023-06-01" in r["lost"]["LATE"]
+    assert "ends 2024-09-30" in r["lost"]["ENDED"]
     assert r["survivorship"] == "bias"
     from monea.reporting.calibration_report import calibration_html, calibration_text
 
-    assert "Left out: GONE" in calibration_text(json_ready(r))
+    assert "Missing or partial: GONE" in calibration_text(json_ready(r))
     assert "a test rule" in calibration_html(json_ready(r))

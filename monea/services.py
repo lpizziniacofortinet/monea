@@ -245,15 +245,23 @@ def calibrate(
             frames[t], _ = loader(t, "max", "1d")
         except MoneaError as exc:
             errors[t] = str(exc)
-    # Members whose data starts after the evaluation starts: a rule-based universe loses them (delisted,
-    # merged, renamed without history). Listed, so what the record leaves out is visible.
+    # Members whose data doesn't cover the evaluation: a rule-based universe loses them, fully or in part
+    # (delisted, merged, renamed without history). Listed, so what the record leaves out is visible.
     start = pd.Timestamp(cfg.calibration.start)
-    late = {}
+    mkt_last = bench[market].index[-1]
+    mkt_last = mkt_last.tz_localize(None) if getattr(mkt_last, "tzinfo", None) else mkt_last
+    end = min(pd.Timestamp(cfg.calibration.holdout_end), pd.Timestamp(mkt_last)) - pd.Timedelta(days=7)
+    partial = {}
     for t, df in frames.items():
-        first = df.index[0].tz_localize(None) if df.index.tz is not None else df.index[0]
-        if first > start:
-            late[t] = f"price history starts {first.date()}"
-    lost = {**{t: e for t, e in errors.items() if t in universe}, **late}
+        idx = df.index.tz_localize(None) if df.index.tz is not None else df.index
+        why = []
+        if idx[0] > start:
+            why.append(f"price history starts {idx[0].date()}")
+        if idx[-1] < end:
+            why.append(f"price history ends {idx[-1].date()}")
+        if why:
+            partial[t] = " and ".join(why)
+    lost = {**{t: e for t, e in errors.items() if t in universe}, **partial}
     table, row_errors = build_rows(frames, cfg, bench, jobs,
                                    (lambda k, n, t: progress(k, n, f"replaying {t}")) if progress else None)
     errors.update(row_errors)
