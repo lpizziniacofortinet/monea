@@ -7,6 +7,12 @@ All notable changes to Monea. The format follows
 ## [Unreleased]
 
 ### Added
+- Pre-registered hypotheses (#33). `docs/PREREGISTRATION.md` was committed before any
+  test code and fixes the three hypotheses: 12-month trend over 60 bars, 20-bar reversal,
+  and bullish harmonic patterns. It also fixes their statistics, pass criteria, the
+  Benjamini–Hochberg correction and two unexamined test sets. `monea hypotheses` runs them
+  exactly as registered: set A (forward 2026) is *interim* until 2027-04-01, and set B
+  (six Dow 2015 names never in the calibration) is early evidence only.
 - Forward-test journal (`monea journal`, #31). Each scan logs its actionable signals,
   once per signal even if it stays in place. `monea journal score` fills in the outcome
   once 20 bars have passed: return beyond the market, and target or stop first. The
