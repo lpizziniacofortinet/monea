@@ -121,6 +121,14 @@ class RelativeConfig:
 
 
 @dataclass(frozen=True)
+class JournalConfig:
+    """Forward-test journal (``monea journal``): log actionable signals, score them later."""
+
+    enabled: bool = True  # each scan appends its actionable signals
+    horizon: int = 20  # bars after the signal at which the outcome is measured
+
+
+@dataclass(frozen=True)
 class BacktestConfig:
     initial_capital: float = 100_000.0
     commission_bps: float = 5.0  # per side, on traded notional
@@ -197,6 +205,7 @@ class MoneaConfig:
     risk: RiskConfig = field(default_factory=RiskConfig)
     relative: RelativeConfig = field(default_factory=RelativeConfig)
     backtest: BacktestConfig = field(default_factory=BacktestConfig)
+    journal: JournalConfig = field(default_factory=JournalConfig)
     calibration: CalibrationConfig = field(default_factory=CalibrationConfig)
 
 

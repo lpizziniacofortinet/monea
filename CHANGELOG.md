@@ -6,6 +6,14 @@ All notable changes to Monea. The format follows
 
 ## [Unreleased]
 
+### Added
+- Forward-test journal (`monea journal`, #31). Each scan logs its actionable signals,
+  once per signal even if it stays in place. `monea journal score` fills in the outcome
+  once 20 bars have passed: return beyond the market, and target or stop first. The
+  report groups results by settings, with block-bootstrap intervals and the share the
+  calibration's history would have led you to expect. Configure it under `[journal]`;
+  skip one scan with `scan --no-journal`.
+
 ## [0.7.1] - 2026-12-08
 
 ### Fixed
