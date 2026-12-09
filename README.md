@@ -118,6 +118,15 @@ Afterwards each report and dashboard shows a one-line track record next to the
 score, only while your settings match the calibrated ones. See
 [Calibration](docs/HOW_IT_WORKS.md#19-calibration-what-followed-each-score).
 
+### Company snapshot
+
+Each ticker in a scan also shows current fundamentals from Yahoo Finance: valuation,
+growth, margins, cash flow, debt, the next earnings date and analyst coverage. They're
+labelled with their source and date and are **never part of the score**: free sources
+have only today's figures, which can't be tested without look-ahead (see
+[`docs/FUNDAMENTALS_DATA.md`](docs/FUNDAMENTALS_DATA.md) once merged). `--no-fundamentals`
+skips them.
+
 ### Library
 
 ```python

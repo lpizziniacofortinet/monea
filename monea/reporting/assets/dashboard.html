@@ -486,6 +486,35 @@ footer a { color: inherit; }
       <p class="small muted">Sector benchmark: ${esc(r.sector || "none")}; ${esc(r.sectorNote)}. ${r.scored ? "Part of the score (its weight is above 0)." : "Shown for context; it does not change the score (weight 0)."}</p>`;
   }
 
+  function snapValue(r, cur) {
+    const v = r.value;
+    if (v === null || v === undefined) return '<span class="muted">not available</span>';
+    if (r.kind === "pct") return `${fmt(v * 100, 1)}%`;
+    if (r.kind === "pct100") return `${fmt(v, 0)}%`;
+    if (r.kind === "ratio") return fmt(v, 1);
+    if (r.kind === "count") return fmt(v, 0);
+    if (r.kind === "price") return `${fmt(v, 2)}${cur ? " " + esc(cur) : ""}`;
+    const a = Math.abs(v), unit = a >= 1e12 ? ["T", 1e12] : a >= 1e9 ? ["B", 1e9] : a >= 1e6 ? ["M", 1e6] : ["", 1];
+    return `${fmt(v / unit[1], 1)}${unit[0]}${cur ? " " + esc(cur) : ""}`;
+  }
+
+  function snapSection(sn) {
+    if (!sn) return "";
+    const head = `<h3>Company snapshot</h3><p class="small muted">${esc(sn.notice)} As of ${esc(sn.asOf)}.</p>`;
+    if (sn.note) return `${head}<p class="muted">${esc(sn.note)}</p>`;
+    let group = "", out = "";
+    for (const r of sn.rows) {
+      if (r.group !== group) {
+        out += `${group ? "</dl>" : ""}<p class="small" style="margin:12px 0 4px"><strong>${esc(r.group)}</strong></p><dl class="kv">`;
+        group = r.group;
+      }
+      out += `<dt>${esc(r.label)}</dt><dd>${snapValue(r, sn.currency)}</dd>`;
+    }
+    out += "</dl>";
+    const earn = sn.nextEarnings ? `<p class="small">Next earnings date (expected): ${esc(sn.nextEarnings)}</p>` : "";
+    return head + out + earn;
+  }
+
   function headline(s) {
     if (s.actionable) return s.direction === "bullish" ? "Bullish candidate, worth a closer look" : "Bearish candidate, worth a closer look";
     if (s.direction === "neutral") return "No signal: the evidence is balanced";
@@ -527,6 +556,8 @@ footer a { color: inherit; }
 
         <h3>Relative to the market</h3>
         ${relSection(it.relative)}
+
+        ${snapSection(it.snapshot)}
 
         ${risk ? `<h3>Risk reference</h3><dl class="kv">
           <dt>Entry</dt><dd>${fmt(risk.entry)}</dd>

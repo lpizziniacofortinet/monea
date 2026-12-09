@@ -34,6 +34,7 @@ class ScanItem:
     ticker: str
     df: pd.DataFrame
     analysis: Analysis
+    snapshot: Any = None  # monea.data.fundamentals.Snapshot: display only, never part of the analysis
 
 
 def _num(v: Any, digits: int = 4) -> float | None:
@@ -79,6 +80,16 @@ def _relative_payload(a: Analysis, times: list[int], start: int) -> dict[str, An
                       for e in [*a.signal.supporting, *a.signal.conflicting, *a.signal.neutral]),
         "path": [[t, round(((1 + float(v)) / base - 1) * 100, 3)] for t, v in zip(times, path, strict=False)],
     }
+
+
+def _snapshot_payload(snap: Any) -> dict[str, Any] | None:
+    if snap is None:
+        return None
+    from monea.data.fundamentals import NOTICE
+
+    return {"asOf": snap.as_of, "source": snap.source, "kind": snap.kind, "name": snap.name,
+            "currency": snap.currency, "nextEarnings": snap.next_earnings, "note": snap.note,
+            "notice": NOTICE, "rows": [{**r, "value": _num(r["value"], 6)} for r in snap.rows()]}
 
 
 def item_payload(item: ScanItem, cfg: MoneaConfig) -> dict[str, Any]:
@@ -144,6 +155,7 @@ def item_payload(item: ScanItem, cfg: MoneaConfig) -> dict[str, Any]:
             "target": _num(a.risk.target), "rewardRisk": _num(a.risk.reward_risk, 2),
             "stopBasis": a.risk.stop_basis, "targetBasis": a.risk.target_basis},
         "relative": _relative_payload(a, times, start),
+        "snapshot": _snapshot_payload(item.snapshot),
         "indicators": {k: _num(v) for k, v in a.indicators.items()},
         "atr": _num(a.atr),
         "warnings": a.warnings + ([f"data: {i}" for i in a.data_report.issues] if a.data_report else []),

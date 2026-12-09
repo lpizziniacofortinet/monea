@@ -98,3 +98,6 @@ bootstrap_runs = 1000
 min_n = 30                  # fewer cases -> "insufficient sample"
 fdr = 0.05                  # Benjamini-Hochberg false discovery rate
 seed = 7
+
+[fundamentals]              # company snapshot in scans: current figures, never part of the score
+enabled = true
