@@ -163,6 +163,13 @@ class App:
         from monea.calibration.store import load_calibration
 
         out = scan_tickers(job.params["tickers"], cfg, self.loader, progress, load_calibration(cfg, self.demo))
+        if cfg.journal.enabled:
+            from monea.journal import journal_path, record
+
+            try:
+                record(out.items, cfg, cfg.data.interval, journal_path(self.demo))
+            except OSError:
+                log.warning("could not write the forward-test journal", exc_info=True)
         job.step = job.total
         rows = [{"ticker": i.ticker, "score": round(i.analysis.signal.score, 1),
                  "actionable": i.analysis.signal.actionable, "direction": i.analysis.signal.direction}
