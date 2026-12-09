@@ -676,9 +676,12 @@ same years would overstate the result, so the years are split:
     very negative, bearish scores: in this universe, stocks Monea read as bearish went on
     to beat the market, which says as much about the choice of survivors as about the
     signal. Treat such results as hypotheses to test on another universe.
-  * A universe fixed by a rule at the start date would remove the hindsight in the choice;
-    removing survivorship fully needs index membership at each date plus prices for
-    delisted companies, which Yahoo doesn't provide.
+  * A universe fixed by a rule at the start date removes the hindsight in the choice:
+    `monea calibrate --universe dow30-2015` uses the 30 Dow Jones Industrial Average
+    members on 2015-12-31, laggards included (GE, IBM, Intel, Boeing). Members Yahoo has
+    no history for drop out and the report lists them. Removing survivorship fully needs
+    index membership at each date plus prices for delisted companies, which Yahoo
+    doesn't provide.
 
 **The track record next to a score.** Once a calibration exists, reports, the dashboard
 and the GUI add one line under the verdict, for the score band the current score falls in:
@@ -703,6 +706,22 @@ a planted edge is found with an interval covering the true value, pure noise giv
 intervals around 50% and adopts nothing, shuffling dates destroys the result, the fitting
 and selection steps never receive a holdout date, and switching the embargo off lets a
 boundary leak into the fit.
+
+### Forward test (`monea journal`)
+
+The calibration can only describe years that are already known. The journal starts
+the day you use Monea:
+
+* **Logging.** Each scan (CLI or GUI) appends its actionable signals to
+  `~/.monea/journal.csv.gz`. Each entry records the bar date, score, risk plan, Monea
+  version and settings hash. A signal that stays in place counts once: the same ticker
+  and direction is logged again only after 20 bars. Demo scans write to a separate file.
+* **Scoring.** `monea journal score` fills in an outcome only once 20 bars exist after
+  the signal's bar: the return, the return beyond the market, and whether the target or
+  the stop was touched first (a bar touching both counts as the stop).
+* **Report.** Results are grouped by settings hash, with a block-bootstrap interval
+  once there are 20 outcomes. When a calibration matches those settings, the report shows
+  the share its history would have led you to expect for the same scores.
 
 ## 20. Glossary
 

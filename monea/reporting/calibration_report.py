@@ -41,6 +41,10 @@ def _ci(c: Any, fmt=_pct) -> str:
     return f"{fmt(c[0])} to {fmt(c[1])}" if fmt is not _pct else f"{fmt(c[0])}–{fmt(c[1])}"
 
 
+def _lost(lost: dict[str, str]) -> str:
+    return "; ".join(f"{t} ({why})" for t, why in lost.items())
+
+
 def weights_toml(weights: dict[str, float]) -> str:
     return "[scoring.weights]\n" + "\n".join(f"{k} = {v:g}" for k, v in weights.items())
 
@@ -55,6 +59,8 @@ def calibration_text(r: dict[str, Any]) -> str:
              f"Periods: development {per['development'][0]}..{per['development'][1]}, selection "
              f"{per['selection'][0]}..{per['selection'][1]}, holdout {per['holdout'][0]}..{per['holdout'][1]}; "
              f"embargo {per['embargo_bars']} bars at each boundary",
+             *([f"Universe: {r['universe_rule']}"] if r.get("universe_rule") else []),
+             *([f"Missing or partial: {_lost(r['lost'])}"] if r.get("lost") else []),
              f"Bias: {r['survivorship']}", "",
              "## Decision (made on development and selection only)",
              f"- {dec['reason'][0].upper()}{dec['reason'][1:]}.",
@@ -273,6 +279,9 @@ def calibration_html(r: dict[str, Any]) -> str:
     apply = (f"<section><h2>Using the shipped weights</h2><p class='note'>The record appears next to scores only "
              f"while your settings match the ones measured here. Add this to your config file:</p>"
              f"<pre>{_e(weights_toml(w['shipped']))}</pre></section>" if dec["changed"] else "")
+    universe = (f"<p class='note'>Universe: {_e(r['universe_rule'])}."
+                + (f" Missing or partial: {_e(_lost(r['lost']))}." if r.get("lost") else "") + "</p>"
+                if r.get("universe_rule") else "")
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Monea calibration</title><style>{_CSS}</style></head><body><main>
@@ -314,7 +323,7 @@ only on the years before it: this measures the tuning procedure, not one lucky f
 {fh['window']} bars in {_pct(fh['target_first']) if fh['sufficient'] else 'n/a'} of {fh['n']:,} cases
 (95% CI {_ci(fh['ci']) if fh['sufficient'] else 'n/a'}); stop first in {_pct(fh['stop_first'])}. A bar that
 touches both counts as the stop.</p></section>
-<section><h2>Limits</h2><p class="note">{_e(r['survivorship'])} The years measured may not describe the next
+<section><h2>Limits</h2>{universe}<p class="note">{_e(r['survivorship'])} The years measured may not describe the next
 ones. {_e(DISCLAIMER)}</p><p class="note muted">Monea {_e(r['monea_version'])}, settings {_e(r['config_hash'])},
 created {_e(r['created'])}.</p></section>
 </main></body></html>"""

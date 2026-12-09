@@ -83,6 +83,7 @@ z_threshold = 1.0           # |z| of the 20-bar residual needed to count as evid
 # PANW = "XLK"
 
 [calibration]               # monea calibrate (Phase 8.3); daily bars only
+# universe = "dow30-2015"   # preset: the Dow 30 on 2015-12-31, fixed by rule (no hindsight in the choice)
 # universe = ["AAPL", "MSFT", ...]   # default: 55 US large caps hand-picked in 2026 (survivors, chosen
 #                                   # with hindsight) + QQQ, IWM, DIA; see docs/HOW_IT_WORKS.md section 19
 start = "2016-01-01"
@@ -98,6 +99,10 @@ bootstrap_runs = 1000
 min_n = 30                  # fewer cases -> "insufficient sample"
 fdr = 0.05                  # Benjamini-Hochberg false discovery rate
 seed = 7
+
+[journal]                   # forward test: monea journal / monea journal score
+enabled = true              # each scan logs its actionable signals
+horizon = 20                # bars after a signal at which its outcome is measured
 
 [fundamentals]              # company snapshot in scans: current figures, never part of the score
 enabled = true

@@ -109,6 +109,7 @@ history to roughly the last 730 days.
 ```bash
 monea calibrate                  # ~50 large caps, 2016-2025; a few minutes the first time
 monea calibrate --demo --open    # same pipeline on synthetic prices
+monea calibrate --universe dow30-2015   # the Dow 30 as of 2015-12-31: chosen by rule, not hindsight
 ```
 
 Replays the analysis bar by bar and measures what happened over the next 20 bars.
@@ -117,6 +118,20 @@ Weights are fitted on 2016–2021, adopted only if they beat the current ones on
 Afterwards each report and dashboard shows a one-line track record next to the
 score, only while your settings match the calibrated ones. See
 [Calibration](docs/HOW_IT_WORKS.md#19-calibration-what-followed-each-score).
+
+### Forward test: what followed the signals since you started
+
+```bash
+monea journal score   # fill in outcomes whose 20 bars have passed, then report
+monea journal         # report only
+```
+
+Every `monea scan` (and GUI scan) logs its actionable signals to a local journal, once
+per signal even if it stays in place for days. Twenty bars later `monea journal score`
+records what happened: the return beyond the market and whether the target or the stop
+came first, next to what the calibration's history led you to expect. These are prices
+nobody could have looked at in advance. `--no-journal` skips logging for one scan;
+`[journal] enabled = false` turns it off.
 
 ### Company snapshot
 

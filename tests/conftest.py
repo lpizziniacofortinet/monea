@@ -55,3 +55,19 @@ def random_walk_df() -> pd.DataFrame:
     df["High"] += span
     df["Low"] -= span
     return df
+
+
+@pytest.fixture(autouse=True)
+def _isolated_monea_home(tmp_path_factory, monkeypatch):
+    """Every test gets its own Monea home, so nothing touches the developer's cache, calibration or journal."""
+    monkeypatch.setenv("MONEA_HOME", str(tmp_path_factory.mktemp("monea-home")))
+
+
+@pytest.fixture(autouse=True)
+def _no_network_snapshots(request, monkeypatch):
+    """Scans in tests never fetch company snapshots from Yahoo (test_fundamentals tests that code itself)."""
+    if request.module.__name__.endswith("test_fundamentals"):
+        return
+    from monea.data import fundamentals
+
+    monkeypatch.setattr(fundamentals, "fetch_snapshot", lambda ticker, today=None: None)

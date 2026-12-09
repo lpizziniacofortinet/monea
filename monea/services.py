@@ -224,21 +224,25 @@ def calibrate(
     jobs: int = 1,
     progress: Progress | None = None,
     demo: bool = False,
+    universe_name: str | None = None,
 ) -> dict[str, Any]:
     """Phase 8.3: load the universe, replay the analysis bar by bar and run the calibration pipeline.
 
     Daily bars only. Data is requested with period ``max`` and cut to the configured dates.
+    ``tickers`` (explicit list) wins over ``universe_name`` (a preset), which wins over the config.
     """
     from dataclasses import replace
 
     from monea.calibration.dataset import build_rows
     from monea.calibration.pipeline import run_calibration
+    from monea.config import resolve_universe
     from monea.exceptions import InsufficientDataError
 
     if cfg.data.interval != "1d":
         raise ValueError("calibration uses daily bars; run it with interval 1d")
     cfg = replace(cfg, data=replace(cfg.data, period="max"))
-    universe, _ = normalize_tickers(list(tickers or cfg.calibration.universe))
+    name, preset, description, bias = resolve_universe(tickers or universe_name or cfg.calibration.universe)
+    universe, _ = normalize_tickers(list(preset))
     if progress:
         progress(0, len(universe), "market and sector data")
     bench, bench_errors = load_benchmarks(universe, cfg, loader)
@@ -259,12 +263,31 @@ def calibrate(
             frames[t], _ = loader(t, "max", "1d")
         except MoneaError as exc:
             errors[t] = str(exc)
+    # Members whose data doesn't cover the evaluation: a rule-based universe loses them, fully or in part
+    # (delisted, merged, renamed without history). Listed, so what the record leaves out is visible.
+    start = pd.Timestamp(cfg.calibration.start)
+    mkt_last = bench[market].index[-1]
+    mkt_last = mkt_last.tz_localize(None) if getattr(mkt_last, "tzinfo", None) else mkt_last
+    end = min(pd.Timestamp(cfg.calibration.holdout_end), pd.Timestamp(mkt_last)) - pd.Timedelta(days=7)
+    partial = {}
+    for t, df in frames.items():
+        idx = df.index.tz_localize(None) if df.index.tz is not None else df.index
+        why = []
+        if idx[0] > start:
+            why.append(f"price history starts {idx[0].date()}")
+        if idx[-1] < end:
+            why.append(f"price history ends {idx[-1].date()}")
+        if why:
+            partial[t] = " and ".join(why)
+    lost = {**{t: e for t, e in errors.items() if t in universe}, **partial}
     table, row_errors = build_rows(frames, cfg, bench, jobs,
                                    (lambda k, n, t: progress(k, n, f"replaying {t}")) if progress else None)
     errors.update(row_errors)
     if table.empty:
         raise InsufficientDataError("no bars to calibrate on: check the tickers and the configured dates")
-    meta = {"demo": demo, "universe": universe, "tickers_used": sorted(table["ticker"].unique().tolist()),
+    meta = {"demo": demo, "universe": universe, "universe_name": name, "universe_rule": description,
+            "lost": lost, **({"survivorship": bias} if bias else {}),
+            "tickers_used": sorted(table["ticker"].unique().tolist()),
             "errors": errors, "n_rows": len(table), "n_tickers": int(table["ticker"].nunique()),
             "market": cfg.relative.market}
     if progress:
