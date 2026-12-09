@@ -124,7 +124,7 @@ Each ticker in a scan also shows current fundamentals from Yahoo Finance: valuat
 growth, margins, cash flow, debt, the next earnings date and analyst coverage. They're
 labelled with their source and date and are **never part of the score**: free sources
 have only today's figures, which can't be tested without look-ahead (see
-[`docs/FUNDAMENTALS_DATA.md`](docs/FUNDAMENTALS_DATA.md) once merged). `--no-fundamentals`
+[`docs/FUNDAMENTALS_DATA.md`](docs/FUNDAMENTALS_DATA.md)). `--no-fundamentals`
 skips them.
 
 ### Library
