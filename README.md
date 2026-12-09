@@ -144,6 +144,15 @@ Three patterns the calibration hinted at, written down in
 only on data nobody has examined. The forward 2026 set decides from 2027-04-01; until
 then results are labelled interim.
 
+### Company snapshot
+
+Each ticker in a scan also shows current fundamentals from Yahoo Finance: valuation,
+growth, margins, cash flow, debt, the next earnings date and analyst coverage. They're
+labelled with their source and date and are **never part of the score**: free sources
+have only today's figures, which can't be tested without look-ahead (see
+[`docs/FUNDAMENTALS_DATA.md`](docs/FUNDAMENTALS_DATA.md)). `--no-fundamentals`
+skips them.
+
 ### Library
 
 ```python

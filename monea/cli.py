@@ -89,6 +89,9 @@ def build_scan_parser() -> argparse.ArgumentParser:
     p.add_argument("--open", action="store_true", help="Open the dashboard in the default browser")
     p.add_argument("--no-journal", action="store_true",
                    help="Don't add this scan's actionable signals to the forward-test journal")
+
+    p.add_argument("--no-fundamentals", action="store_true",
+                   help="Don't fetch the company snapshot (current fundamentals, never part of the score)")
     _common(p)
     return p
 
@@ -146,8 +149,12 @@ def run_scan(args: argparse.Namespace) -> int:
         print(f"\r{label:<40}", end="", file=sys.stderr, flush=True)
 
     from monea.calibration.store import load_calibration
+    from monea.services import snapshot_source
 
-    outcome = scan_tickers(tickers, cfg, _loader(args), progress, load_calibration(cfg, args.demo))
+    outcome = scan_tickers(tickers, cfg, _loader(args), progress, load_calibration(cfg, args.demo),
+                           # The text table doesn't show snapshots: don't fetch them for a text-only scan.
+                           snapshot_source(cfg, args.demo,
+                                           args.no_fundamentals or (args.no_html and not args.json)))
     print("\r" + " " * 40 + "\r", end="", file=sys.stderr)
     items, errors = outcome.items, outcome.errors
     if cfg.journal.enabled and not args.no_journal:
@@ -168,9 +175,13 @@ def run_scan(args: argparse.Namespace) -> int:
             plot_analysis(i.df, i.analysis, args.plot / f"{i.ticker}_{cfg.data.interval}.png")
 
     if args.json:
+        from dataclasses import asdict
+
         from monea.reporting.html import correlation_payload
 
-        payload: dict[str, Any] = {"ranked": [to_dict(i.analysis) for i in items], "errors": errors,
+        payload: dict[str, Any] = {"ranked": [{**to_dict(i.analysis),
+                                               "snapshot": asdict(i.snapshot) if i.snapshot else None}
+                                              for i in items], "errors": errors,
                                    "correlation": correlation_payload(outcome.correlation),
                                    "correlation_note": outcome.correlation_note}
         if args.demo:

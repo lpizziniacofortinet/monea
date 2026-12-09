@@ -129,6 +129,13 @@ class JournalConfig:
 
 
 @dataclass(frozen=True)
+class FundamentalsConfig:
+    """Company snapshot in scans (#28): current figures for display, never part of the score."""
+
+    enabled: bool = True
+
+
+@dataclass(frozen=True)
 class BacktestConfig:
     initial_capital: float = 100_000.0
     commission_bps: float = 5.0  # per side, on traded notional
@@ -250,6 +257,7 @@ class MoneaConfig:
     relative: RelativeConfig = field(default_factory=RelativeConfig)
     backtest: BacktestConfig = field(default_factory=BacktestConfig)
     journal: JournalConfig = field(default_factory=JournalConfig)
+    fundamentals: FundamentalsConfig = field(default_factory=FundamentalsConfig)
     calibration: CalibrationConfig = field(default_factory=CalibrationConfig)
 
 
