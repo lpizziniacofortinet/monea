@@ -119,6 +119,20 @@ Afterwards each report and dashboard shows a one-line track record next to the
 score, only while your settings match the calibrated ones. See
 [Calibration](docs/HOW_IT_WORKS.md#19-calibration-what-followed-each-score).
 
+### Forward test: what followed the signals since you started
+
+```bash
+monea journal score   # fill in outcomes whose 20 bars have passed, then report
+monea journal         # report only
+```
+
+Every `monea scan` (and GUI scan) logs its actionable signals to a local journal, once
+per signal even if it stays in place for days. Twenty bars later `monea journal score`
+records what happened: the return beyond the market and whether the target or the stop
+came first, next to what the calibration's history led you to expect. These are prices
+nobody could have looked at in advance. `--no-journal` skips logging for one scan;
+`[journal] enabled = false` turns it off.
+
 ### Pre-registered hypotheses
 
 ```bash

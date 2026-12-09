@@ -4,6 +4,7 @@
     monea scan TICKER [TICKER ...]       ranked watchlist + interactive HTML dashboard
     monea backtest TICKER [TICKER ...]   backtest + out-of-sample validation
     monea calibrate                      measure what followed each score in the past (Phase 8.3)
+    monea journal [score]                forward test: what followed the signals since you started
     monea hypotheses                     test the pre-registered hypotheses (docs/PREREGISTRATION.md)
     monea gui                            local browser GUI for all of the above
     monea cache info|clear               inspect or clear downloaded price data
@@ -86,6 +87,8 @@ def build_scan_parser() -> argparse.ArgumentParser:
                    help="Dashboard file to write (default: monea-watchlist.html)")
     p.add_argument("--no-html", action="store_true", help="Only print the ranked table")
     p.add_argument("--open", action="store_true", help="Open the dashboard in the default browser")
+    p.add_argument("--no-journal", action="store_true",
+                   help="Don't add this scan's actionable signals to the forward-test journal")
     _common(p)
     return p
 
@@ -147,6 +150,16 @@ def run_scan(args: argparse.Namespace) -> int:
     outcome = scan_tickers(tickers, cfg, _loader(args), progress, load_calibration(cfg, args.demo))
     print("\r" + " " * 40 + "\r", end="", file=sys.stderr)
     items, errors = outcome.items, outcome.errors
+    if cfg.journal.enabled and not args.no_journal:
+        from monea.journal import journal_path, record
+
+        try:
+            n = record(items, cfg, cfg.data.interval, journal_path(args.demo))
+            if n:
+                print(f"Journal: {n} new signal{'s' if n > 1 else ''} logged ('monea journal' to see results)",
+                      file=sys.stderr)
+        except OSError as exc:
+            print(f"Journal not updated: {exc}", file=sys.stderr)
     if args.plot:
         from monea.reporting.plot import plot_analysis
 
@@ -364,6 +377,48 @@ def run_calibrate(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_journal(argv: list[str]) -> int:
+    p = argparse.ArgumentParser(
+        prog="monea journal",
+        description="Forward test: every actionable signal a scan gives is logged; 'score' fills in what "
+                    "happened once the horizon has passed; 'show' (default) reports the results.")
+    p.add_argument("action", nargs="?", default="show", choices=["show", "score", "path"])
+    p.add_argument("--config", type=Path, help="TOML config file")
+    p.add_argument("--demo", action="store_true", help="Use the demo journal and invented prices")
+    p.add_argument("--no-cache", action="store_true", help="Always download fresh data; don't use the cache")
+    p.add_argument("--json", action="store_true", help="Print the results as JSON")
+    p.add_argument("--log-level", default="WARNING")
+    p.add_argument("--log-json", action="store_true")
+    args = p.parse_args(argv)
+    configure_logging(args.log_level, args.log_json)
+    from dataclasses import asdict
+
+    from monea import journal
+    from monea.calibration.store import config_hash, load_calibration
+
+    path = journal.journal_path(args.demo)
+    if args.action == "path":
+        print(path)
+        return 0
+    args.period = args.interval = None
+    cfg = _config(args)
+    if args.action == "score":
+        def progress(k: int, n: int, t: str) -> None:
+            print(f"\rscoring {t} ({k} of {n})".ljust(40), end="", file=sys.stderr, flush=True)
+
+        done, waiting = journal.score(path, _loader(args), progress=progress)
+        print("\r" + " " * 40 + "\r", end="", file=sys.stderr)
+        print(f"{done} outcome{'s' if done != 1 else ''} filled in; {waiting} still waiting for their horizon "
+              "or for market data.", file=sys.stderr if args.json else sys.stdout)
+    calibration, _ = load_calibration(cfg, args.demo)
+    groups = journal.summary(path, calibration)
+    if args.json:
+        print(json.dumps(_json_safe([asdict(g) for g in groups]), indent=1))
+    else:
+        print(journal.summary_text(groups, config_hash(cfg)))
+    return 0
+
+
 def run_hypotheses(argv: list[str]) -> int:
     import os
 
@@ -443,6 +498,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if argv and argv[0] == "hypotheses":
         return run_hypotheses(argv[1:])
+    if argv and argv[0] == "journal":
+        return run_journal(argv[1:])
     if argv and argv[0] == "scan":
         args = build_scan_parser().parse_args(argv[1:])
         configure_logging(args.log_level, args.log_json)
