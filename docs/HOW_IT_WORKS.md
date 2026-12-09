@@ -707,6 +707,22 @@ intervals around 50% and adopts nothing, shuffling dates destroys the result, th
 and selection steps never receive a holdout date, and switching the embargo off lets a
 boundary leak into the fit.
 
+### Forward test (`monea journal`)
+
+The calibration can only describe years that are already known. The journal starts
+the day you use Monea:
+
+* **Logging.** Each scan (CLI or GUI) appends its actionable signals to
+  `~/.monea/journal.csv.gz`. Each entry records the bar date, score, risk plan, Monea
+  version and settings hash. A signal that stays in place counts once: the same ticker
+  and direction is logged again only after 20 bars. Demo scans write to a separate file.
+* **Scoring.** `monea journal score` fills in an outcome only once 20 bars exist after
+  the signal's bar: the return, the return beyond the market, and whether the target or
+  the stop was touched first (a bar touching both counts as the stop).
+* **Report.** Results are grouped by settings hash, with a block-bootstrap interval
+  once there are 20 outcomes. When a calibration matches those settings, the report shows
+  the share its history would have led you to expect for the same scores.
+
 ## 20. Glossary
 
 | Term | Meaning |
