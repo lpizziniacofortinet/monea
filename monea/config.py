@@ -165,11 +165,55 @@ CALIBRATION_UNIVERSE = (
 )
 
 
+# The 30 Dow Jones Industrial Average members on 2015-12-31 (after Apple replaced AT&T on 2015-03-19,
+# before DowDuPont replaced DuPont on 2017-09-01), fixed by a rule known at the start of the test
+# rather than chosen with hindsight. Source: Wikipedia, "Historical components of the Dow Jones
+# Industrial Average". United Technologies is RTX on Yahoo (renamed Raytheon Technologies in 2020).
+# E.I. du Pont merged into DowDuPont in 2017; Yahoo's DD history may not reach back to 2015, in which
+# case it drops out and the report lists it.
+DOW30_2015 = (
+    "MMM", "AXP", "AAPL", "BA", "CAT", "CVX", "CSCO", "KO", "DD", "XOM", "GE", "GS", "HD", "IBM", "INTC",
+    "JNJ", "JPM", "MCD", "MRK", "MSFT", "NKE", "PFE", "PG", "TRV", "UNH", "RTX", "VZ", "V", "WMT", "DIS",
+)
+
+# Named universes for ``[calibration] universe = "<name>"`` or ``monea calibrate --universe <name>``.
+UNIVERSE_PRESETS: dict[str, tuple[tuple[str, ...], str, str]] = {
+    "handpicked-2026": (
+        CALIBRATION_UNIVERSE,
+        "55 US large caps hand-picked in 2026 plus QQQ, IWM and DIA",
+        "The universe was picked by hand in 2026 from companies that still exist and are still large, not by "
+        "a rule applied as of the start date. It leaves out the ones that were delisted, acquired or shrank, "
+        "which flatters long-only and buy-the-dip results.",
+    ),
+    "dow30-2015": (
+        DOW30_2015,
+        "the 30 Dow Jones Industrial Average members on 2015-12-31, fixed",
+        "The universe is the Dow Jones Industrial Average as it stood on 2015-12-31, fixed by a rule known at "
+        "the start, so the choice uses no hindsight: it keeps the members that later lagged or left the index "
+        "(such as GE, IBM, Intel and Boeing). Members whose price history Yahoo no longer carries "
+        "drop out and are listed, so some survivorship bias remains.",
+    ),
+}
+
+
+def resolve_universe(value: str | tuple[str, ...] | list[str]) -> tuple[str, tuple[str, ...], str, str | None]:
+    """``(name, tickers, description, bias note)`` for a preset name or an explicit ticker list."""
+    if isinstance(value, str):
+        if value not in UNIVERSE_PRESETS:
+            raise ValueError(f"unknown universe '{value}'; presets: {', '.join(UNIVERSE_PRESETS)}")
+        tickers, desc, note = UNIVERSE_PRESETS[value]
+        return value, tickers, desc, note
+    tickers = tuple(value)
+    if tickers == CALIBRATION_UNIVERSE:
+        return "handpicked-2026", *UNIVERSE_PRESETS["handpicked-2026"]
+    return "custom", tickers, f"{len(tickers)} tickers chosen by the user", None
+
+
 @dataclass(frozen=True)
 class CalibrationConfig:
     """Phase 8.3: what happened after Monea showed a given score, measured without look-ahead."""
 
-    universe: tuple[str, ...] = CALIBRATION_UNIVERSE
+    universe: tuple[str, ...] | str = CALIBRATION_UNIVERSE  # tickers, or a preset name (UNIVERSE_PRESETS)
     start: str = "2016-01-01"  # first bar evaluated (earlier bars only warm the indicators up)
     development_end: str = "2021-12-31"  # weights are fitted on development only
     selection_end: str = "2023-12-31"  # selection decides whether fitted weights are adopted

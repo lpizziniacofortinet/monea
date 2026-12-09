@@ -109,6 +109,7 @@ history to roughly the last 730 days.
 ```bash
 monea calibrate                  # ~50 large caps, 2016-2025; a few minutes the first time
 monea calibrate --demo --open    # same pipeline on synthetic prices
+monea calibrate --universe dow30-2015   # the Dow 30 as of 2015-12-31: chosen by rule, not hindsight
 ```
 
 Replays the analysis bar by bar and measures what happened over the next 20 bars.

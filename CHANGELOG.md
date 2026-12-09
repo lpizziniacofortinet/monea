@@ -6,6 +6,12 @@ All notable changes to Monea. The format follows
 
 ## [Unreleased]
 
+### Added
+- Rule-based calibration universe (#32): `monea calibrate --universe dow30-2015` (or
+  `[calibration] universe = "dow30-2015"`) uses the 30 Dow Jones Industrial Average
+  members on 2015-12-31, fixed, so the choice of stocks uses no hindsight. The report names
+  the rule and lists the members it lost (no data, or history starting after 2016).
+
 ## [0.7.1] - 2026-12-08
 
 ### Fixed

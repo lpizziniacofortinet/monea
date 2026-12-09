@@ -676,9 +676,12 @@ same years would overstate the result, so the years are split:
     very negative, bearish scores: in this universe, stocks Monea read as bearish went on
     to beat the market, which says as much about the choice of survivors as about the
     signal. Treat such results as hypotheses to test on another universe.
-  * A universe fixed by a rule at the start date would remove the hindsight in the choice;
-    removing survivorship fully needs index membership at each date plus prices for
-    delisted companies, which Yahoo doesn't provide.
+  * A universe fixed by a rule at the start date removes the hindsight in the choice:
+    `monea calibrate --universe dow30-2015` uses the 30 Dow Jones Industrial Average
+    members on 2015-12-31, laggards included (GE, IBM, Intel, Boeing). Members Yahoo has
+    no history for drop out and the report lists them. Removing survivorship fully needs
+    index membership at each date plus prices for delisted companies, which Yahoo
+    doesn't provide.
 
 **The track record next to a score.** Once a calibration exists, reports, the dashboard
 and the GUI add one line under the verdict, for the score band the current score falls in:
