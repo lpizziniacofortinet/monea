@@ -723,6 +723,28 @@ the day you use Monea:
   once there are 20 outcomes. When a calibration matches those settings, the report shows
   the share its history would have led you to expect for the same scores.
 
+### Pre-registered hypotheses (`monea hypotheses`)
+
+The calibration hinted at three patterns, but they were seen in the data that suggested
+them, so that data can't confirm them:
+* stocks with very negative scores went on to beat the market;
+* bullish harmonic patterns went the right way more often than not;
+* Monea's trend evidence leaned the wrong way at 20 bars.
+
+They are written down exactly in [`docs/PREREGISTRATION.md`](PREREGISTRATION.md), which
+was committed before any code that tests them:
+* **H1:** 12-month trend predicts the next 60 bars.
+* **H2:** 20-bar reversal.
+* **H3:** bullish harmonic patterns go the right way.
+
+`monea hypotheses` tests them on two sets of data nobody has examined:
+* **Set A** covers every signal date of 2026. It decides only from 2027-04-01, once the
+  60-bar outcomes are known, and every earlier run is labelled *interim*.
+* **Set B** covers six Dow 2015 stocks that were never part of the calibration. It counts
+  as early evidence only.
+
+Every result is reported, including failures.
+
 ## 20. Glossary
 
 | Term | Meaning |

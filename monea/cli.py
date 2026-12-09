@@ -5,6 +5,7 @@
     monea backtest TICKER [TICKER ...]   backtest + out-of-sample validation
     monea calibrate                      measure what followed each score in the past (Phase 8.3)
     monea journal [score]                forward test: what followed the signals since you started
+    monea hypotheses                     test the pre-registered hypotheses (docs/PREREGISTRATION.md)
     monea gui                            local browser GUI for all of the above
     monea cache info|clear               inspect or clear downloaded price data
 """
@@ -418,6 +419,45 @@ def run_journal(argv: list[str]) -> int:
     return 0
 
 
+def run_hypotheses(argv: list[str]) -> int:
+    import os
+
+    p = argparse.ArgumentParser(
+        prog="monea hypotheses",
+        description="Test the pre-registered hypotheses of docs/PREREGISTRATION.md exactly as registered: "
+                    "12-month trend, 20-bar reversal and bullish harmonic patterns, on data nobody has examined.")
+    p.add_argument("--set", choices=["A", "B", "all"], default="all", help="Which test set (default: all)")
+    p.add_argument("--jobs", type=int, default=0, help="Parallel processes for the replay (default: CPUs)")
+    p.add_argument("--json", action="store_true", help="Print the result as JSON")
+    p.add_argument("--demo", action="store_true", help="Invented prices: exercises the pipeline, proves nothing")
+    p.add_argument("--no-cache", action="store_true", help="Always download fresh data; don't use the cache")
+    p.add_argument("--log-level", default="WARNING")
+    p.add_argument("--log-json", action="store_true")
+    args = p.parse_args(argv)
+    configure_logging(args.log_level, args.log_json)
+    from monea import hypotheses
+
+    args.config = args.period = args.interval = None
+    sets = tuple(s for s in hypotheses.TEST_SETS if args.set in ("all", s.key))
+
+    def progress(k: int, n: int, label: str) -> None:
+        print(f"\r{label[:60]:<60}", end="", file=sys.stderr, flush=True)
+
+    # The bootstrap count is part of the registration (1000) and deliberately not configurable here.
+    result = hypotheses.run(_loader(args), sets, jobs=args.jobs or os.cpu_count() or 1,
+                            progress=progress)
+    print("\r" + " " * 60 + "\r", end="", file=sys.stderr)
+    if args.demo:
+        result["demo"] = True
+    if args.json:
+        print(json.dumps(_json_safe(result), indent=1))
+    else:
+        if args.demo:
+            print("DEMO MODE: invented prices. This exercises the pipeline and proves nothing.")
+        print(hypotheses.text(result))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == "calibrate":
@@ -456,6 +496,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Can't start the GUI on port {args.port}: {exc}. Try --port 0.", file=sys.stderr)
             return 1
         return 0
+    if argv and argv[0] == "hypotheses":
+        return run_hypotheses(argv[1:])
     if argv and argv[0] == "journal":
         return run_journal(argv[1:])
     if argv and argv[0] == "scan":
