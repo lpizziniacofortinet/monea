@@ -6,6 +6,11 @@ All notable changes to Monea. The format follows
 
 ## [Unreleased]
 
+### Added
+- `docs/FUNDAMENTALS_DATA.md` (#29): research note on point-in-time fundamentals. SEC
+  EDGAR XBRL facts carry filing dates (free, US filers only, no estimates); paid sources
+  are compared; recommendation: fundamentals stay descriptive and never enter the score.
+
 ## [0.7.1] - 2026-12-08
 
 ### Fixed
