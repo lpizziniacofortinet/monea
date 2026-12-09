@@ -1,7 +1,7 @@
 # Point-in-time fundamentals: research note (#29)
 
 Status: research, December 2026. Conclusion first: **fundamentals stay descriptive in
-Monea (the company snapshot, #28) and never enter the score.** If that ever changes, the
+Monea (the planned company snapshot, #28) and never enter the score.** If that ever changes, the
 only free route is a point-in-time layer built from SEC EDGAR XBRL filings for US
 companies, without analyst estimates.
 
