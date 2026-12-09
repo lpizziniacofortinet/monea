@@ -364,7 +364,7 @@ def run_calibration(
                     "selection": [per.selection_start.date().isoformat(), cal.selection_end],
                     "holdout": [per.holdout_start.date().isoformat(), cal.holdout_end],
                     "embargo_bars": cal.embargo_bars},
-        "survivorship": SURVIVORSHIP_NOTE,
+        "survivorship": (meta or {}).get("survivorship", SURVIVORSHIP_NOTE),
         "weights": {"current": current, "tuned": tuned, "shipped": shipped},
         "decision": {**decision, "adopted": adopted, "fit_ic_development": fit_ic,
                      "indistinguishable": pruned, "pruned": pruned_applied, "changed": changed,

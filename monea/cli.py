@@ -318,6 +318,8 @@ def build_calibrate_parser() -> argparse.ArgumentParser:
                     "are cached.",
     )
     p.add_argument("tickers", nargs="*", help="Tickers to use instead of the built-in universe")
+    p.add_argument("--universe", help="Named universe: 'handpicked-2026' (default) or 'dow30-2015' "
+                   "(the Dow 30 on 2015-12-31, fixed by rule, no hindsight)")
     p.add_argument("--jobs", type=int, default=0, help="Parallel processes (default: number of CPUs)")
     p.add_argument("--runs", type=int, help="Bootstrap resamples (default 1000)")
     p.add_argument("--html", type=Path, default=Path("monea-calibration.html"),
@@ -351,7 +353,7 @@ def run_calibrate(args: argparse.Namespace) -> int:
 
     try:
         result = calibrate(cfg, _loader(args), args.tickers or None, args.jobs or os.cpu_count() or 1,
-                           progress, args.demo)
+                           progress, args.demo, args.universe)
     except (MoneaError, ValueError) as exc:
         print(f"\nCalibration failed: {exc}", file=sys.stderr)
         return 1
