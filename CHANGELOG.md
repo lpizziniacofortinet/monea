@@ -7,6 +7,9 @@ All notable changes to Monea. The format follows
 ## [Unreleased]
 
 ### Added
+- `docs/FUNDAMENTALS_DATA.md` (#29): research note on point-in-time fundamentals. SEC
+  EDGAR XBRL facts carry filing dates (free, US filers only, no estimates); paid sources
+  are compared; recommendation: fundamentals stay descriptive and never enter the score.
 - Pre-registered hypotheses (#33). `docs/PREREGISTRATION.md` was committed before any
   test code and fixes the three hypotheses: 12-month trend over 60 bars, 20-bar reversal,
   and bullish harmonic patterns. It also fixes their statistics, pass criteria, the
