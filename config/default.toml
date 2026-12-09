@@ -98,3 +98,7 @@ bootstrap_runs = 1000
 min_n = 30                  # fewer cases -> "insufficient sample"
 fdr = 0.05                  # Benjamini-Hochberg false discovery rate
 seed = 7
+
+[journal]                   # forward test: monea journal / monea journal score
+enabled = true              # each scan logs its actionable signals
+horizon = 20                # bars after a signal at which its outcome is measured
