@@ -86,3 +86,25 @@ def test_dashboard_and_json_carry_the_snapshot(capsys):
     assert "synthetic" in ranked[0]["snapshot"]["note"]
     assert main(["scan", "AAA", "--demo", "--json", "--no-fundamentals"]) == 0
     assert json.loads(capsys.readouterr().out)["ranked"][0]["snapshot"] is None
+
+
+def test_demo_snapshots_never_claim_to_be_yahoo_data():
+    from monea.reporting.html import render_dashboard
+
+    out = scan_tickers(["AAA"], MoneaConfig(), demo_loader, snapshots=fu.demo_snapshot)
+    html = render_dashboard(out.items, config=MoneaConfig())
+    assert "Demo mode: no company figures" in html
+    assert fu.notice_for(fu.demo_snapshot("AAA")) != fu.NOTICE
+
+
+def test_text_only_scans_do_not_fetch_snapshots(monkeypatch):
+    from monea import services
+    from monea.cli import main
+
+    seen = []
+    real = services.snapshot_source
+    monkeypatch.setattr(services, "snapshot_source",
+                        lambda cfg, demo=False, disabled=False: seen.append(disabled) or real(cfg, demo, disabled))
+    assert main(["scan", "AAA", "--demo", "--no-html"]) == 0
+    assert main(["scan", "AAA", "--demo", "--json"]) == 0
+    assert seen == [True, False]

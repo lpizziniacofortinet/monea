@@ -147,7 +147,9 @@ def run_scan(args: argparse.Namespace) -> int:
     from monea.services import snapshot_source
 
     outcome = scan_tickers(tickers, cfg, _loader(args), progress, load_calibration(cfg, args.demo),
-                           snapshot_source(cfg, args.demo, args.no_fundamentals))
+                           # The text table doesn't show snapshots: don't fetch them for a text-only scan.
+                           snapshot_source(cfg, args.demo,
+                                           args.no_fundamentals or (args.no_html and not args.json)))
     print("\r" + " " * 40 + "\r", end="", file=sys.stderr)
     items, errors = outcome.items, outcome.errors
     if args.plot:

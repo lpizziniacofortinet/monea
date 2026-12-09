@@ -85,11 +85,11 @@ def _relative_payload(a: Analysis, times: list[int], start: int) -> dict[str, An
 def _snapshot_payload(snap: Any) -> dict[str, Any] | None:
     if snap is None:
         return None
-    from monea.data.fundamentals import NOTICE
+    from monea.data.fundamentals import notice_for
 
     return {"asOf": snap.as_of, "source": snap.source, "kind": snap.kind, "name": snap.name,
             "currency": snap.currency, "nextEarnings": snap.next_earnings, "note": snap.note,
-            "notice": NOTICE, "rows": [{**r, "value": _num(r["value"], 6)} for r in snap.rows()]}
+            "notice": notice_for(snap), "rows": [{**r, "value": _num(r["value"], 6)} for r in snap.rows()]}
 
 
 def item_payload(item: ScanItem, cfg: MoneaConfig) -> dict[str, Any]:

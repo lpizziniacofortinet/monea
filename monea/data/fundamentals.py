@@ -147,6 +147,15 @@ def fetch_snapshot(ticker: str, today: date | None = None) -> Snapshot | None:
     return snap
 
 
+def notice_for(snap: Snapshot) -> str:
+    """The line shown above a snapshot, naming its actual source."""
+    if snap.source == SOURCE:
+        return NOTICE
+    if snap.source == "demo":
+        return "Demo mode: no company figures for synthetic prices. Not part of the score."
+    return f"Figures from {snap.source}. Shown for context; not part of the score."
+
+
 def demo_snapshot(ticker: str) -> Snapshot:
     return Snapshot(ticker, datetime.now(UTC).date().isoformat(), source="demo", kind="unknown",
                     note="Not available with synthetic demo prices.")
