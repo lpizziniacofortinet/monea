@@ -133,6 +133,17 @@ came first, next to what the calibration's history led you to expect. These are 
 nobody could have looked at in advance. `--no-journal` skips logging for one scan;
 `[journal] enabled = false` turns it off.
 
+### Pre-registered hypotheses
+
+```bash
+monea hypotheses     # 12-month trend, 20-bar reversal, bullish harmonics: tested as registered
+```
+
+Three patterns the calibration hinted at, written down in
+[`docs/PREREGISTRATION.md`](docs/PREREGISTRATION.md) before any test existed, and tested
+only on data nobody has examined. The forward 2026 set decides from 2027-04-01; until
+then results are labelled interim.
+
 ### Company snapshot
 
 Each ticker in a scan also shows current fundamentals from Yahoo Finance: valuation,
