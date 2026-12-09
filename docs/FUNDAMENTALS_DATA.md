@@ -23,7 +23,10 @@ neither original values nor filing dates. It can't support a test.
 ## Free: SEC EDGAR XBRL (US filers)
 
 `data.sec.gov` serves JSON APIs with no key or authentication:
-- **`companyfacts/CIK##########.json`:** every XBRL fact a company has filed.
+- **`companyfacts/CIK##########.json`:** the company's XBRL facts in the standard
+  taxonomies (US-GAAP, IFRS, DEI) that apply to the whole filing entity. Facts tagged with a
+  company's own custom elements, and dimensional facts (segments, products, regions),
+  are **not** included; those need the filing-level XBRL documents to be parsed.
 - **`companyconcept`:** one concept for one company.
 - **`frames`:** one concept across all companies for one period.
 - **Nightly bulk ZIP:** the whole set in one download.
@@ -36,8 +39,12 @@ Each fact carries:
 This is what makes a point-in-time view possible:
 - **Availability date:** a figure is known from its filing date. Use the next trading day,
   since filings accepted after hours are disseminated the next business day.
-- **Original figures:** a restated figure reappears in a later filing with a later filing
-  date. Keeping the **first-filed** value for each period gives the as-reported figure.
+- **Vintages:** a restated figure reappears in a later filing with a later filing date.
+  Keep **every vintage**, and for a replay on date *d* use the latest value filed before
+  *d*. That is the figure "as known on *d*": the original until a restatement is filed,
+  the restated one afterwards. Keeping only the first-filed value avoids look-ahead too,
+  but it is an original-vintage-only view: after a correction it keeps using the
+  superseded number, so it must be labelled as such.
 
 Limits and costs:
 - **US filers only.** Coverage starts with the XBRL requirement (2009, phased in by
@@ -71,14 +78,16 @@ are current only. They can be shown, but never tested or scored.
 
 ## Recommendation
 
-1. **Now:** keep fundamentals descriptive. The company snapshot (#28) shows current
-   figures with their source and date, and a test checks that the score is identical with
-   and without it.
+1. **Now:** keep fundamentals descriptive. The planned company snapshot (#28, proposed in
+   PR #44) is to show current figures with their source and date, with a test that the
+   score is identical with and without it.
 2. **If fundamentals are ever to influence the score:**
-   1. Build an EDGAR point-in-time layer for US companies: a short list of concepts
-      (revenue, operating income, net income, operating cash flow, capital expenditure,
-      total debt, equity, shares outstanding), first-filed values, available from the next
-      trading day after filing.
+   1. Build an EDGAR point-in-time layer for US companies: a short list of standard-taxonomy
+      concepts (revenue, operating income, net income, operating cash flow, capital
+      expenditure, total debt, equity, shares outstanding), with every filing vintage kept
+      and each replay using the latest value filed before its date (available from the next
+      trading day). Anything outside `companyfacts` (custom or segment facts) would need
+      filing-level XBRL parsing.
    2. Pre-register the hypotheses (like `docs/PREREGISTRATION.md`) and calibrate them on
       data the choice didn't see.
    3. Leave analyst estimates out entirely.
