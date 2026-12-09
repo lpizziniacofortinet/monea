@@ -144,11 +144,12 @@ def _outcome(row: pd.Series, df: pd.DataFrame, market: pd.Series | None) -> dict
         return None
     close = df["Close"].to_numpy(float)
     ret = close[i + h] / close[i] - 1
-    exc = np.nan
-    if market is not None:
-        m = market.reindex(idx).ffill(limit=3).to_numpy(float)
-        if np.isfinite(m[i]) and np.isfinite(m[i + h]):
-            exc = ret - (m[i + h] / m[i] - 1)
+    if market is None:
+        return None  # benchmark not loaded (yet): keep waiting rather than finalise without it
+    m = market.reindex(idx).ffill(limit=3).to_numpy(float)
+    if not (np.isfinite(m[i]) and np.isfinite(m[i + h])):
+        return None  # the benchmark has no price on these bars yet: keep waiting
+    exc = ret - (m[i + h] / m[i] - 1)
     hit = _first_hit(row["direction"], float(row["stop"]), float(row["target"]),
                      df["High"].to_numpy(float)[i + 1: i + h + 1], df["Low"].to_numpy(float)[i + 1: i + h + 1])
     return {"outcome_date": _iso(idx[i + h]), "ret": ret, "exc": exc, "first_hit": hit}
@@ -163,11 +164,20 @@ def score(path: Path, loader: Loader, now: Callable[[], datetime] = lambda: date
         if todo.empty:
             return 0, 0
         cache: dict[tuple[str, str], pd.DataFrame | None] = {}
+        today = now()
+        oldest = pd.to_datetime(todo["bar_date"], utc=True).min()
+        age_days = (pd.Timestamp(today).tz_convert("UTC") - oldest).days if pd.notna(oldest) else 0
+
+        def period_for(interval: str) -> str:
+            # Far enough back to include the oldest pending signal (with room for its horizon).
+            if interval in ("1h", "4h"):
+                return "2y"  # Yahoo keeps about 730 days of hourly bars; older ones are marked expired
+            return "2y" if age_days < 600 else "max"
 
         def prices(ticker: str, interval: str) -> pd.DataFrame | None:
             if (ticker, interval) not in cache:
                 try:
-                    cache[(ticker, interval)] = loader(ticker, "2y" if interval != "1h" else "6mo", interval)[0]
+                    cache[(ticker, interval)] = loader(ticker, period_for(interval), interval)[0]
                 except Exception:  # noqa: BLE001 - a failed download only delays scoring
                     cache[(ticker, interval)] = None
             return cache[(ticker, interval)]
@@ -178,6 +188,13 @@ def score(path: Path, loader: Loader, now: Callable[[], datetime] = lambda: date
                 progress(k, len(todo), str(row["ticker"]))
             df = prices(str(row["ticker"]), str(row["interval"]))
             if df is None:
+                continue
+            if str(row["interval"]) in ("1h", "4h") and pd.Timestamp(row["bar_date"]).tz_localize(None) < (
+                    df.index[0].tz_localize(None) if df.index.tz is not None else df.index[0]):
+                # Older than the hourly history the provider keeps: it can never be scored now.
+                log.at[j, "first_hit"] = "expired"
+                log.at[j, "scored_at"] = now().isoformat(timespec="seconds")
+                done += 1
                 continue
             mkt = prices(str(row["market"]), str(row["interval"])) if isinstance(row["market"], str) else None
             out = _outcome(row, df, None if mkt is None else mkt["Close"])
@@ -196,8 +213,10 @@ def score(path: Path, loader: Loader, now: Callable[[], datetime] = lambda: date
 class GroupSummary:
     config_hash: str
     interval: str
+    horizon: int
     logged: int
     scored: int
+    expired: int  # too old to score: the provider no longer has those bars
     first_date: str
     hit: float | None
     hit_ci: tuple[float, float] | None
@@ -214,7 +233,9 @@ def summary(path: Path, calibration: dict[str, Any] | None = None, runs: int = 1
 
     log = load(path)
     out = []
-    for (chash, iv), g in log.groupby(["config_hash", "interval"], sort=False):
+    log["horizon"] = pd.to_numeric(log["horizon"], errors="coerce").fillna(20).astype(int)
+    for (chash, iv, hz), g in log.groupby(["config_hash", "interval", "horizon"], sort=False):
+        expired = int((g["first_hit"] == "expired").sum())
         sc = g[g["scored_at"].notna() & g["exc"].notna()].copy()
         sc["date"] = pd.to_datetime(sc["bar_date"], utc=True)
         sc = sc.sort_values("date")
@@ -229,7 +250,8 @@ def summary(path: Path, calibration: dict[str, Any] | None = None, runs: int = 1
                 ci = (lo, hi)
         fh = sc["first_hit"]
         expected = None
-        if calibration and calibration.get("config_hash") == chash and len(sc):
+        if (calibration and calibration.get("config_hash") == chash and iv == "1d"
+                and int(calibration.get("horizon", -1)) == int(hz) and len(sc)):
             bands = calibration["display"]["bands"]
             vals = []
             for s in sc["score"].astype(float):
@@ -238,7 +260,7 @@ def summary(path: Path, calibration: dict[str, Any] | None = None, runs: int = 1
                     vals.append(b["hit"])
             expected = float(np.mean(vals)) if vals else None
         out.append(GroupSummary(
-            str(chash), str(iv), len(g), len(sc), str(g["bar_date"].min())[:10], hit, ci,
+            str(chash), str(iv), int(hz), len(g), len(sc), expired, str(g["bar_date"].min())[:10], hit, ci,
             float(sc["exc"].mean()) if len(sc) else None,
             float((fh == "target").mean()) if len(sc) else None,
             float((fh == "stop").mean()) if len(sc) else None, expected))
@@ -251,8 +273,10 @@ def summary_text(groups: list[GroupSummary], current_hash: str) -> str:
     lines = []
     for g in groups:
         tag = " (current settings)" if g.config_hash == current_hash else ""
-        lines.append(f"## Forward test since {g.first_date}, {g.interval} bars, settings {g.config_hash}{tag}")
-        lines.append(f"- {g.logged} signals logged, {g.scored} with a known outcome")
+        lines.append(f"## Forward test since {g.first_date}, {g.interval} bars, outcome after {g.horizon} bars, "
+                     f"settings {g.config_hash}{tag}")
+        lines.append(f"- {g.logged} signals logged, {g.scored} with a known outcome"
+                     + (f", {g.expired} too old to score (data no longer available)" if g.expired else ""))
         if not g.scored:
             continue
         ci = f" (95% CI {g.hit_ci[0]:.0%}–{g.hit_ci[1]:.0%})" if g.hit_ci else " (interval from 20 outcomes)"

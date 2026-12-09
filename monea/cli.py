@@ -405,7 +405,8 @@ def run_journal(argv: list[str]) -> int:
 
         done, waiting = journal.score(path, _loader(args), progress=progress)
         print("\r" + " " * 40 + "\r", end="", file=sys.stderr)
-        print(f"{done} outcome{'s' if done != 1 else ''} filled in; {waiting} still waiting for their horizon.")
+        print(f"{done} outcome{'s' if done != 1 else ''} filled in; {waiting} still waiting for their horizon "
+              "or for market data.", file=sys.stderr if args.json else sys.stdout)
     calibration, _ = load_calibration(cfg, args.demo)
     groups = journal.summary(path, calibration)
     if args.json:

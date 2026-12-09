@@ -80,7 +80,7 @@ def test_summary_reports_per_settings_and_compares_with_history(tmp_path):
                      "horizon": 20, "scored_at": "y", "outcome_date": "z", "ret": exc, "exc": exc,
                      "first_hit": "target" if exc > 0 else "stop"})
     pd.DataFrame(rows).to_csv(path, index=False, compression="gzip")
-    cal = {"config_hash": "h1", "display": {"bands": [
+    cal = {"config_hash": "h1", "horizon": 20, "display": {"bands": [
         {"lo": 60, "hi": 100, "direction": 1, "hit": 0.5}, {"lo": -100, "hi": 60, "direction": 0, "hit": None}]}}
     (g,) = journal.summary(path, cal, runs=200)
     assert g.logged == g.scored == 30
@@ -103,3 +103,63 @@ def test_scan_writes_the_demo_journal_only_and_can_be_switched_off(tmp_path, mon
         assert len(journal.load(journal.journal_path(True))) >= 1
     assert main(["journal", "--demo"]) == 0
     assert main(["journal", "score", "--demo"]) == 0
+
+
+def _pending(path, bar_date: str, horizon: int = 20, market: str = "SPY") -> None:
+    pd.DataFrame([{"logged_at": "x", "bar_date": bar_date, "ticker": "AAA", "interval": "1d",
+                   "direction": "bullish", "score": 70.0, "entry": 100.0, "stop": 90.0, "target": 120.0,
+                   "market": market, "monea_version": "x", "config_hash": "h1", "horizon": horizon}]
+                 ).to_csv(path, index=False, compression="gzip")
+
+
+def test_missing_benchmark_keeps_the_signal_pending(tmp_path):
+    path = tmp_path / "journal.csv.gz"
+    _pending(path, str(frame(60).index[-1].date()))
+
+    def loader(ticker, period, interval):
+        if ticker == "SPY":
+            raise RuntimeError("benchmark download failed")
+        return frame(100), None
+
+    assert journal.score(path, loader) == (0, 1)  # not finalised without the return beyond the market
+    assert journal.load(path)["scored_at"].isna().all()
+
+
+def test_old_pending_signals_fetch_enough_history(tmp_path):
+    path = tmp_path / "journal.csv.gz"
+    _pending(path, "2016-03-01")
+    periods = []
+
+    def loader(ticker, period, interval):
+        periods.append(period)
+        return frame(3000, start="2015-01-01"), None
+
+    assert journal.score(path, loader, now=lambda: datetime(2026, 12, 9, tzinfo=UTC)) == (1, 0)
+    assert set(periods) == {"max"}
+
+
+def test_outcomes_at_different_horizons_are_never_pooled(tmp_path):
+    path = tmp_path / "journal.csv.gz"
+    rows = []
+    for hz in (10, 20):
+        for k in range(3):
+            rows.append({"logged_at": "x", "bar_date": f"2026-01-0{k + 5}", "ticker": f"T{k}", "interval": "1d",
+                         "direction": "bullish", "score": 70.0, "entry": 1, "stop": 0.9, "target": 1.2,
+                         "market": "SPY", "monea_version": "x", "config_hash": "h1", "horizon": hz,
+                         "scored_at": "y", "outcome_date": "z", "ret": 0.01, "exc": 0.01, "first_hit": "neither"})
+    pd.DataFrame(rows).to_csv(path, index=False, compression="gzip")
+    cal = {"config_hash": "h1", "horizon": 20, "display": {"bands": [{"lo": -100, "hi": 100, "direction": 1,
+                                                                        "hit": 0.5}]}}
+    groups = {g.horizon: g for g in journal.summary(path, cal, runs=50)}
+    assert set(groups) == {10, 20} and groups[10].scored == groups[20].scored == 3
+    assert groups[20].history_expected == 0.5 and groups[10].history_expected is None
+
+
+def test_score_json_output_is_valid_json(tmp_path, monkeypatch, capsys):
+    import json
+
+    from monea.cli import main
+
+    monkeypatch.setenv("MONEA_HOME", str(tmp_path))
+    assert main(["journal", "score", "--demo", "--json"]) == 0
+    json.loads(capsys.readouterr().out)
