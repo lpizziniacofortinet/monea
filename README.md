@@ -119,6 +119,17 @@ Afterwards each report and dashboard shows a one-line track record next to the
 score, only while your settings match the calibrated ones. See
 [Calibration](docs/HOW_IT_WORKS.md#19-calibration-what-followed-each-score).
 
+### Pre-registered hypotheses
+
+```bash
+monea hypotheses     # 12-month trend, 20-bar reversal, bullish harmonics: tested as registered
+```
+
+Three patterns the calibration hinted at, written down in
+[`docs/PREREGISTRATION.md`](docs/PREREGISTRATION.md) before any test existed, and tested
+only on data nobody has examined. The forward 2026 set decides from 2027-04-01; until
+then results are labelled interim.
+
 ### Library
 
 ```python
