@@ -7,6 +7,12 @@ All notable changes to Monea. The format follows
 ## [Unreleased]
 
 ### Added
+- Company snapshot (#28): scans and the GUI show current valuation, growth, margins, cash
+  flow, debt, the next expected earnings date and analyst coverage from Yahoo Finance,
+  labelled with source and date and cached for the day. Missing figures show as "not
+  available", funds say fundamentals don't apply, and demo scans show nothing. The snapshot
+  is attached after the analysis and never feeds the score (tested). Turn it off with
+  `scan --no-fundamentals` or `[fundamentals] enabled = false`.
 - Pre-registered hypotheses (#33). `docs/PREREGISTRATION.md` was committed before any
   test code and fixes the three hypotheses: 12-month trend over 60 bars, 20-bar reversal,
   and bullish harmonic patterns. It also fixes their statistics, pass criteria, the
