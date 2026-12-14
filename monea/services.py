@@ -83,6 +83,15 @@ class ScanOutcome:
     correlation_note: str | None = None  # why the correlation view is missing, when it is
 
 
+def snapshot_source(cfg: MoneaConfig, demo: bool = False, disabled: bool = False) -> Callable[[str], Any] | None:
+    """Where company snapshots come from for a scan, or ``None`` when they're off."""
+    from monea.data import fundamentals
+
+    if disabled or not cfg.fundamentals.enabled:
+        return None
+    return fundamentals.demo_snapshot if demo else fundamentals.fetch_snapshot
+
+
 def attach_history(a: Analysis, calibration: dict[str, Any] | None, note: str | None = None) -> Analysis:
     """Add the historical record for ``a``'s score, if a matching calibration exists (Phase 8.3)."""
     from monea.calibration.store import historical_line
@@ -98,10 +107,13 @@ def scan_tickers(
     loader: Loader = load_ohlcv,
     progress: Progress | None = None,
     calibration: tuple[dict[str, Any] | None, str | None] | None = None,
+    snapshots: Callable[[str], Any] | None = None,
 ) -> ScanOutcome:
     """Load and analyse each ticker; failures are collected, not raised.
 
     ``calibration`` is ``load_calibration``'s result; when given, each analysis gets its historical record.
+    ``snapshots`` (e.g. ``fundamentals.fetch_snapshot``) adds a company snapshot to each item for display.
+    It runs after the analysis and never feeds it, so the score is the same with or without it.
     """
     from monea.reporting.html import ScanItem
 
@@ -116,7 +128,13 @@ def scan_tickers(
             a = analyze(df, cfg, ticker=ticker, data_report=report, benchmarks=bench)
             if calibration is not None:
                 attach_history(a, *calibration)
-            items.append(ScanItem(ticker, df, a))
+            snap = None
+            if snapshots is not None:
+                try:
+                    snap = snapshots(ticker)
+                except Exception:  # noqa: BLE001 - a snapshot is optional decoration
+                    log.info("no snapshot for %s", ticker, exc_info=True)
+            items.append(ScanItem(ticker, df, a, snap))
         except MoneaError as exc:
             log.error("scan failed", extra={"ctx": {"ticker": ticker, "error": str(exc)}})
             errors[ticker] = str(exc)

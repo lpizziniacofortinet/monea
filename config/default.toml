@@ -103,3 +103,6 @@ seed = 7
 [journal]                   # forward test: monea journal / monea journal score
 enabled = true              # each scan logs its actionable signals
 horizon = 20                # bars after a signal at which its outcome is measured
+
+[fundamentals]              # company snapshot in scans: current figures, never part of the score
+enabled = true
